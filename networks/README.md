@@ -4,10 +4,10 @@ The network owner fills this folder. The specification of each network is in [`S
 
 | Chain id | Scheme | Status | Genesis | Block 0 hash | Bootnodes | RPC | Activation blocks |
 |---|---|---|---|---|---|---|---|
-| 20252 | leanXMSS-144 | not started | `20252/genesis.json` | `20252/genesis-hash.txt` | `20252/bootnodes.txt` | _tbd_ | _tbd_ |
-| 20254 | leanSPHINCS consensus + frames | not started | `20254/genesis.json` | `20254/genesis-hash.txt` | `20254/bootnodes.txt` | _tbd_ | _tbd_ |
-| 20258 | SLH-DSA-128s seals, votes, timeouts + `0x50` | not started | `20258/genesis.json` | `20258/genesis-hash.txt` | `20258/bootnodes.txt` | _tbd_ | _tbd_ |
-| 20260 | leanXMSS-160 | not started | `20260/genesis.json` | `20260/genesis-hash.txt` | `20260/bootnodes.txt` | _tbd_ | _tbd_ |
+| 20252 | leanXMSS-144 | **running** (hash-based from block 900, being verified) | [`20252/genesis.json`](20252/genesis.json) | `0xf664e7f0…57cf4` | [`20252/bootnodes.txt`](20252/bootnodes.txt) | [`20252/rpc.txt`](20252/rpc.txt) | V2 + signing at 900 ([`scheme.md`](20252/scheme.md)) |
+| 20254 | leanSPHINCS consensus + frames | not started (the owner's xOne build has no leanSPHINCS consensus signature yet) | - | - | - | - | - |
+| 20258 | SLH-DSA-128s seals, votes, timeouts + `0x50` | not started (the owner's xOne build has no SLH-DSA consensus signature yet) | - | - | - | - | - |
+| 20260 | leanXMSS-160 | **running** (hash-based from block 900, being verified) | [`20260/genesis.json`](20260/genesis.json) | `0xa4cae48c…45176` | [`20260/bootnodes.txt`](20260/bootnodes.txt) | [`20260/rpc.txt`](20260/rpc.txt) | V2 + signing at 900 ([`scheme.md`](20260/scheme.md)) |
 
 Every network uses only hash-based post-quantum signatures (no ML-DSA).
 
