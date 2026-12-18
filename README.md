@@ -13,11 +13,15 @@ We run four networks. They have the same XDPoS V2 consensus. Each network uses a
 | Our chain id | Hash-based signature | Where it is used | Signature / public key |
 |---|---|---|---|
 | **20252** | leanXMSS, 144-bit profile (stateful) | ECDSA + leanXMSS on every seal, vote and timeout | 1,894 B / 36 B |
-| **20258** | SLH-DSA-SHA2-128s, NIST FIPS 205 (stateless) | ECDSA + SLH-DSA on every vote and timeout from block 5,400. Seals are ECDSA + ML-DSA-65 (not hash-based) | 7,856 B / 32 B |
+| **20258** | SLH-DSA-SHA2-128s, NIST FIPS 205 (stateless) | ECDSA + SLH-DSA on every seal, vote and timeout, and SLH-DSA type `0x50` account transactions | 7,856 B / 32 B |
 | **20260** | leanXMSS, 160-bit profile, full 2^32-leaf keys (stateful) | ECDSA + leanXMSS-160 on every seal, vote and timeout | 2,264 B / 40 B |
 | **20254** | leanSPHINCS (stateless) | ECDSA + leanSPHINCS on every seal, vote and timeout, and EIP-8141 frame transactions with a leanSPHINCS proof frame checked by verifier `0x81a3` | 5,646 B / 36 B |
 
 The four networks copy the design of the xOneSH signature networks 5052, 5058, 5060 and 5054. The sizes in the table were measured on those networks on 18 December 2026.
+
+**Only hash-based signatures.** No network uses a lattice scheme (ML-DSA, FN-DSA). The classical half of each hybrid signature is ECDSA; the post-quantum half is always hash-based.
+
+**Change from 5058:** on 5058 the seals are ML-DSA-65 and SLH-DSA is only a backup for votes and timeouts from block 5,400. On 20258 every seal, vote and timeout is SLH-DSA from the activation block. Its block size is not measured yet (expected larger than the 27,827 B of 5058).
 
 **Change from 5054:** on 5054 the consensus is plain ECDSA and leanSPHINCS is used only in transactions. On 20254 the consensus is also hash-based (leanSPHINCS), so 20254 is the stateless hash-based consensus that is compared with the stateful leanXMSS consensus of 20252 and 20260. Its block size is not measured yet.
 
@@ -27,7 +31,7 @@ The assignee:
 2. **Adds the hash-based signatures to xOne:**
    - leanXMSS-144
    - leanXMSS-160
-   - SLH-DSA-128s for backup votes
+   - SLH-DSA-128s for seals, votes and timeouts
    - leanSPHINCS for seals, votes and timeouts, and the leanSPHINCS frame proof
 
    She tests each verifier with the reference test vectors of its scheme first.
@@ -87,7 +91,7 @@ The full commands and the code locations are in [`XONE.md`](XONE.md).
    | Network | Transaction |
    |---|---|
    | 20252, 20260 | A value transfer. The hash-based part is the seal and the votes of the block that holds it. |
-   | 20258 | A type `0x50` (post-quantum account) transaction. Use SLH-DSA if the account policy allows it. If not, record the allowed scheme. |
+   | 20258 | A type `0x50` (post-quantum account) transaction signed with SLH-DSA-128s. |
    | 20254 | A type `0x06` frame transaction with a leanSPHINCS proof frame. |
 
 7. **Stage 2 (optional): sign.** She makes a hash-based key with her build and sends us her ECDSA address and her hash-based public key. We register her as a masternode on one network. Her node then signs, and the other nodes accept her signatures.
@@ -107,7 +111,7 @@ The full commands and the code locations are in [`XONE.md`](XONE.md).
 **For consensus (seals, votes, timeouts): leanXMSS-160.**
 
 1. **Security.** 160-bit is the parameter set that Ethereum is moving to (merged 15 December 2026).
-2. **Size.** Its signature is 2,264 B. SLH-DSA-128s is 7,856 B. On the reference networks the head block was 9,910 B against 27,827 B (about 2.8 times smaller). At one block every 2 s, that is about 428 MB a day against about 1.2 GB a day.
+2. **Size.** Its signature is 2,264 B. SLH-DSA-128s is 7,856 B and leanSPHINCS 5,646 B. On the reference networks the head block was 9,910 B (5060) against 27,827 B (5058, SLH-DSA votes only), about 2.8 times smaller. At one block every 2 s, that is about 428 MB a day against at least 1.2 GB a day. With SLH-DSA seals as well, 20258 will be larger; her numbers give the real value.
 3. **Aggregation.** leanXMSS signatures can be aggregated into one leanVM proof. SLH-DSA has no aggregation.
 4. **Cost.** It is only about 370 B larger than leanXMSS-144, for 16 more bits of security.
 5. **Risks.**
@@ -118,7 +122,7 @@ The full commands and the code locations are in [`XONE.md`](XONE.md).
 
 **leanSPHINCS for consensus (20254): to be measured.** It is stateless, so a validator cannot break its key by reusing a leaf, but its signature is 5,646 B against 2,264 B for leanXMSS-160. Her numbers decide if the safety of a stateless key is worth the larger blocks.
 
-**SLH-DSA for consensus: only as a backup** (the 20258 design).
+**SLH-DSA for consensus (20258): standard but largest.** It is the NIST standard and stateless, but it has the largest signatures and the largest blocks.
 
 Her report gives these numbers for each scheme:
 - signature size;
@@ -163,7 +167,7 @@ Add one screenshot for each network: her node's tip next to our RPC's tip.
 Build xOne from `github.com/xOneSH/xone-rs` (`cargo build --locked --release -p xone`). Add verifiers for four hash-based signatures:
 - leanXMSS-144 (network 20252);
 - leanXMSS-160 with full 2^32-leaf keys (20260);
-- SLH-DSA-SHA2-128s backup votes from block 5,400 (20258);
+- SLH-DSA-SHA2-128s seals, votes and timeouts, and SLH-DSA `0x50` transactions (20258);
 - leanSPHINCS seals, votes and timeouts, and leanSPHINCS proof frames, verifier `0x81a3` (20254).
 
 Test each verifier with its reference vectors. Join each network with the genesis file and bootnodes in `networks/<id>/` and sync to the tip. Then:
@@ -231,5 +235,5 @@ Expected recommendation (her numbers must confirm it):
 
 Open points:
 - The bootnodes must be reachable from her machine.
-- Whether the account policy of 20258 allows SLH-DSA in type `0x50`.
+- The network owner confirms that every network has no ML-DSA activation (seals, votes, timeouts, accounts).
 - Stage 2: which network she signs on.

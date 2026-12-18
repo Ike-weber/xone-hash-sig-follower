@@ -31,6 +31,8 @@ Do a baseline check before you change code: the unchanged build must run. For ex
 
 ## 3. Apply the hash-based signatures
 
+Only hash-based post-quantum signatures are used. Do not add ML-DSA or any lattice scheme.
+
 The unchanged build cannot follow our networks. It accepts only 65-byte (ECDSA) seals, and it has no verifier for these schemes. You add them.
 
 ### 3.1 Where the code is
@@ -52,7 +54,7 @@ The unchanged build cannot follow our networks. It accepts only 65-byte (ECDSA) 
 |---|---|---|---|
 | leanXMSS-144 | 20252 | leanVM / leanSig (see `labs/pq/leanvm/`) | context `leanXMSS:n18:h32:w4v72T147` |
 | leanXMSS-160 | 20260 | leanVM, 160-bit parameter set | context `leanXMSS:h32w4T160` |
-| SLH-DSA-SHA2-128s | 20258 | `fips205 0.5.0` (pure Rust) | FIPS 205. Backup vote = ECDSA (65 B), then the revealed key (32 B), then the signature (7,856 B) = 7,953 B. The revealed key must match the commitment in the genesis. |
+| SLH-DSA-SHA2-128s | 20258 | `fips205 0.5.0` (pure Rust) | FIPS 205. Seals, votes and timeouts = ECDSA (65 B) + SLH-DSA (7,856 B); exact layout and key location in `networks/20258/scheme.md`. Also type `0x50` account transactions. |
 | leanSPHINCS | 20254 | leanSig (stateless) | Seals, votes and timeouts (ECDSA + leanSPHINCS), and EIP-8141 proof frames, verifier `0x81a3` |
 
 **The source of truth is `networks/<id>/scheme.md`.** It gives, for each network: the byte layout of the seal, the vote and the timeout; the exact message (digest) that is signed; the activation blocks; and where the public keys are. If it differs from `docs/pq/hybrid.md` in xone-rs, follow `scheme.md`.
@@ -129,7 +131,7 @@ Use the test account in `networks/README.md` (test only). Send one transaction o
 | Network | Transaction |
 |---|---|
 | 20252, 20260 | A value transfer (ECDSA account). The hash-based part is the seal and the votes of the block. |
-| 20258 | A type `0x50` (post-quantum account) transaction. Use SLH-DSA if the account policy allows it. If not, record the allowed scheme. |
+| 20258 | A type `0x50` (post-quantum account) transaction signed with SLH-DSA-128s. |
 | 20254 | A type `0x06` frame transaction with a leanSPHINCS proof frame. |
 
 Send through your own node (`eth_sendRawTransaction` on your HTTP port), or through the RPC in `rpc.txt`.
