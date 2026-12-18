@@ -126,7 +126,7 @@ If a block fails verification or a hash is different: find the first block that 
 
 ## 6. Transactions
 
-**Get test funds first.** Follow "Test funds (txdc)" in `networks/README.md`: make one account for each network, ask the owner in an issue, and check the balance on your own node.
+**Get test funds first.** Make your own account on each network (finding out how is part of the task), ask the owner for faucet funds in an issue (see "Test funds (txdc)" in `networks/README.md`), and check the balance on your own node.
 
 Send each transaction **through your own node** (`eth_sendRawTransaction` on your HTTP port), so it goes from your node to the masternodes over p2p. Then check that your node imported the block that holds it and verified all of its signatures:
 

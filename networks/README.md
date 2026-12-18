@@ -21,14 +21,11 @@ For each network, the folder `<id>/` holds:
 
 ## Test funds (txdc)
 
-The network owner holds a funder account on each network (put in the genesis `alloc`). Anyone who syncs a network can get test XDC (txdc) from it and send real transactions.
+The network owner sends test XDC (txdc) from a faucet to anyone who syncs a network, so they can send real transactions.
 
-1. **Make your accounts.**
-   - 20252, 20260: an ECDSA account (any wallet or `cast wallet new`).
-   - 20258: an SLH-DSA-128s post-quantum account (type `0x50`), made with your build.
-   - 20254: a leanSPHINCS frame account, made with your build.
-2. **Ask for funds.** Open an issue in this repository named `Funds: <your name>`, with one address for each network. Never send a secret key.
-3. **The owner sends txdc** (default 1,000 txdc per address per network) and replies with the transaction hashes.
+1. **Make your own account on each network.** How to make it is part of the task.
+2. **Ask for funds.** Open an issue in this repository named `Funds: <your name>`, with your address for each network. Never send a secret key.
+3. **The owner sends txdc from the faucet** and replies with the transaction hashes.
 4. **Check that you received it** on your own node: `eth_getBalance <address> latest` must show the amount, and the funding block must be imported and verified by your node.
 
 Record each funding in the table below.
@@ -37,7 +34,7 @@ Record each funding in the table below.
 |---|---|---|---|---|
 | | | | | |
 
-The funder key stays with the owner. Test funds have no value.
+The faucet key stays with the owner. Test funds have no value.
 
 ## Changes
 

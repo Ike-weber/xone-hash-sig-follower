@@ -63,7 +63,7 @@ The assignee:
    - the read RPC URL, to compare her results;
    - the activation blocks of the hash-based signatures;
    - the parameters of each scheme: the leanXMSS context strings, the byte layout of the seal and the vote, the message that is signed, and where the public keys are (the genesis key registry).
-3. Hold a funder account on each network and send test XDC (txdc) to each participant who asks (see "Test funds" in `networks/README.md`).
+3. Send faucet txdc to each participant who asks (see "Test funds" in `networks/README.md`).
 4. Keep the networks running until the task is accepted. Record restarts in `networks/CHANGELOG.md`.
 
 ## Phase B: what she does (owner: assignee)
