@@ -1,7 +1,8 @@
 # Task: add hash-based quantum signatures to a locally built xOne, join our four hash-based networks, sync to the tip, and justify which scheme is best
 
 **Repository to build:** https://github.com/xOneSH/xone-rs (public, AGPL-3.0-or-later)
-**Networks:** four networks that **we run** for this task (see [`networks/`](networks/README.md)). We share the genesis files, bootnodes and RPC endpoints in this repository.
+**Networks:** four networks that the network owner runs, with all four hash-based signatures active (see [`networks/`](networks/README.md)). The owner shares the genesis files, bootnodes and RPC endpoints in this repository.
+**xOne instructions:** [`XONE.md`](XONE.md) (build, apply the signatures, sync, check, transact).
 **Assignee:** _to be set_
 **Status:** draft, 19 December 2026. The networks are not started yet (see "Phase A").
 
@@ -47,9 +48,9 @@ The assignee:
 - **The public build stops at the first hash-based block.** `crates/xone-consensus/src/verify/header.rs:342` accepts only a 65-byte (ECDSA) seal. The hash-based seals are 1,959 B, 3,374 B and 2,329 B. Adding the verifiers is the core of this task.
 - **The header encoding does not change.** The stock XDC header RLP gives the live block hashes on all four reference networks. Only signature checks must be added.
 
-## Phase A: what we do first (owner: us)
+## Phase A: what the network owner does first
 
-1. Run the four networks on our host: 4 masternodes each, block time 2 s, V2 from block 900.
+1. Run the four networks with all four hash-based signatures active: 4 masternodes each, block time 2 s, V2 from block 900.
 2. Publish in [`networks/`](networks/README.md), for each network:
    - `genesis.json` and the block 0 hash;
    - bootnodes (enode URLs) on a public IP, with the p2p port open;
@@ -60,6 +61,8 @@ The assignee:
 4. Keep the networks running until the task is accepted. Record restarts in `networks/CHANGELOG.md`.
 
 ## Phase B: what she does (owner: assignee)
+
+The full commands and the code locations are in [`XONE.md`](XONE.md).
 
 1. **Build the node.**
    ```sh
@@ -122,7 +125,7 @@ Her report gives these numbers for each scheme:
 
 ## 80% of the way to ASD-STE100
 
-1. We run the four networks and publish their files in `networks/`.
+1. The network owner runs the four networks and publishes their files in `networks/`.
 2. She builds xOne from the public repository.
 3. She adds the four hash-based verifiers and tests them with the reference vectors.
 4. She syncs each network to the tip.
@@ -135,7 +138,7 @@ Her report gives these numbers for each scheme:
 
 ```mermaid
 flowchart LR
-  subgraph Us["Phase A: our host"]
+  subgraph Us["Phase A: networks of the owner"]
     A["20252 leanXMSS-144"]
     B["20258 SLH-DSA-128s"]
     C["20260 leanXMSS-160"]
@@ -216,13 +219,13 @@ flowchart TD
 
 ## Summary
 
-We run four hash-based signature networks and publish their genesis files, bootnodes and RPCs here. She builds xOne from the public repository, adds the four hash-based verifiers, joins our networks and syncs them to the tip with hashes and state roots equal to ours, and sends one verified transaction on each. As an option, she also signs as a masternode with her own hash-based key.
+The network owner runs four hash-based signature networks and publishes their genesis files, bootnodes and RPCs here. She builds xOne from the public repository, adds the four hash-based verifiers, joins our networks and syncs them to the tip with hashes and state roots equal to ours, and sends one verified transaction on each. As an option, she also signs as a masternode with her own hash-based key.
 
 Expected recommendation (her numbers must confirm it):
 - **Consensus: leanXMSS-160.** 160-bit security, blocks about 2.8 times smaller than SLH-DSA, aggregation, and the Ethereum direction.
 - **Accounts: a stateless scheme**, leanSPHINCS or SLH-DSA.
 
 Open points:
-- Phase A host. The networks need a public IP for her bootnodes.
+- The bootnodes must be reachable from her machine.
 - Whether the account policy of 20258 allows SLH-DSA in type `0x50`.
 - Stage 2: which network she signs on.
