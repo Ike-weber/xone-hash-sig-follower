@@ -15,9 +15,11 @@ We run four networks. They have the same XDPoS V2 consensus. Each network uses a
 | **20252** | leanXMSS, 144-bit profile (stateful) | ECDSA + leanXMSS on every seal, vote and timeout | 1,894 B / 36 B |
 | **20258** | SLH-DSA-SHA2-128s, NIST FIPS 205 (stateless) | ECDSA + SLH-DSA on every vote and timeout from block 5,400. Seals are ECDSA + ML-DSA-65 (not hash-based) | 7,856 B / 32 B |
 | **20260** | leanXMSS, 160-bit profile, full 2^32-leaf keys (stateful) | ECDSA + leanXMSS-160 on every seal, vote and timeout | 2,264 B / 40 B |
-| **20254** | leanSPHINCS (stateless) | EIP-8141 frame transactions: a proof frame checked by verifier `0x81a3`. Consensus stays plain ECDSA | 5,646 B / 36 B |
+| **20254** | leanSPHINCS (stateless) | ECDSA + leanSPHINCS on every seal, vote and timeout, and EIP-8141 frame transactions with a leanSPHINCS proof frame checked by verifier `0x81a3` | 5,646 B / 36 B |
 
 The four networks copy the design of the xOneSH signature networks 5052, 5058, 5060 and 5054. The sizes in the table were measured on those networks on 18 December 2026.
+
+**Change from 5054:** on 5054 the consensus is plain ECDSA and leanSPHINCS is used only in transactions. On 20254 the consensus is also hash-based (leanSPHINCS), so 20254 is the stateless hash-based consensus that is compared with the stateful leanXMSS consensus of 20252 and 20260. Its block size is not measured yet.
 
 The assignee:
 
@@ -26,7 +28,7 @@ The assignee:
    - leanXMSS-144
    - leanXMSS-160
    - SLH-DSA-128s for backup votes
-   - the leanSPHINCS frame proof
+   - leanSPHINCS for seals, votes and timeouts, and the leanSPHINCS frame proof
 
    She tests each verifier with the reference test vectors of its scheme first.
 3. **Joins our four networks** with her node, from the genesis files and bootnodes in [`networks/`](networks/README.md).
@@ -114,6 +116,8 @@ The full commands and the code locations are in [`XONE.md`](XONE.md).
 
 **For accounts and wallets: a stateless scheme (leanSPHINCS or SLH-DSA).** Users cannot keep signing state safe across devices and restores. SLH-DSA is the NIST standard (FIPS 205). leanSPHINCS is the Ethereum EIP-8141 direction and is smaller (5,646 B against 7,856 B).
 
+**leanSPHINCS for consensus (20254): to be measured.** It is stateless, so a validator cannot break its key by reusing a leaf, but its signature is 5,646 B against 2,264 B for leanXMSS-160. Her numbers decide if the safety of a stateless key is worth the larger blocks.
+
 **SLH-DSA for consensus: only as a backup** (the 20258 design).
 
 Her report gives these numbers for each scheme:
@@ -142,7 +146,7 @@ flowchart LR
     A["20252 leanXMSS-144"]
     B["20258 SLH-DSA-128s"]
     C["20260 leanXMSS-160"]
-    D["20254 leanSPHINCS frames"]
+    D["20254 leanSPHINCS consensus + frames"]
   end
   R["github.com/xOneSH/xone-rs"] -->|build + 4 verifiers| X["Her xOne node"]
   G["networks/: genesis, bootnodes, RPC"] --> X
@@ -160,7 +164,7 @@ Build xOne from `github.com/xOneSH/xone-rs` (`cargo build --locked --release -p 
 - leanXMSS-144 (network 20252);
 - leanXMSS-160 with full 2^32-leaf keys (20260);
 - SLH-DSA-SHA2-128s backup votes from block 5,400 (20258);
-- leanSPHINCS proof frames, verifier `0x81a3` (20254).
+- leanSPHINCS seals, votes and timeouts, and leanSPHINCS proof frames, verifier `0x81a3` (20254).
 
 Test each verifier with its reference vectors. Join each network with the genesis file and bootnodes in `networks/<id>/` and sync to the tip. Then:
 - At the tip and at 10 sampled heights, check that `hash` and `stateRoot` are equal to our RPC.

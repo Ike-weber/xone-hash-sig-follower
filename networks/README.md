@@ -5,7 +5,7 @@ We fill this folder in Phase A. Until a network shows **live** here, do not star
 | Chain id | Scheme | Status | Genesis | Block 0 hash | Bootnodes | RPC | Activation blocks |
 |---|---|---|---|---|---|---|---|
 | 20252 | leanXMSS-144 | not started | `20252/genesis.json` | `20252/genesis-hash.txt` | `20252/bootnodes.txt` | _tbd_ | _tbd_ |
-| 20254 | leanSPHINCS frames | not started | `20254/genesis.json` | `20254/genesis-hash.txt` | `20254/bootnodes.txt` | _tbd_ | _tbd_ |
+| 20254 | leanSPHINCS consensus + frames | not started | `20254/genesis.json` | `20254/genesis-hash.txt` | `20254/bootnodes.txt` | _tbd_ | _tbd_ |
 | 20258 | SLH-DSA-128s backup votes | not started | `20258/genesis.json` | `20258/genesis-hash.txt` | `20258/bootnodes.txt` | _tbd_ | backup switch 5,400; `0x50` from 1,802 |
 | 20260 | leanXMSS-160 | not started | `20260/genesis.json` | `20260/genesis-hash.txt` | `20260/bootnodes.txt` | _tbd_ | _tbd_ |
 

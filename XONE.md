@@ -42,7 +42,7 @@ The unchanged build cannot follow our networks. It accepts only 65-byte (ECDSA) 
 | QC (votes) and TC (timeouts) | `crates/xone-consensus/src/v2/cert.rs`: `trait Scheme`, `verify_qc_with`, `verify_tc_with` | Add a scheme that verifies the hybrid vote and timeout signatures. `Secp` is the ECDSA example. |
 | QC check during sync | `crates/xone-consensus/src/v2/syncinfo.rs`, `crates/xone-consensus/src/verify/header.rs` (`verify_qc`) | Use the same hybrid scheme. |
 | Hybrid groundwork | `crates/xone-primitives/src/crypto_hybrid.rs`, `crypto.rs` | Reserved ids, sizes, `PqVerifier`, `verify_hybrid`. SLH-DSA-128s is id `0x0004` (32 B key, 7,856 B signature). Add the leanXMSS and leanSPHINCS ids. |
-| leanSPHINCS frame proof | `crates/xone-evm/src/frame*.rs`, `crates/xone-builder/src/txpool/frame.rs` | Add the proof-frame verifier at `0x81a3` (network 20254 only). |
+| leanSPHINCS frame proof | `crates/xone-evm/src/frame*.rs`, `crates/xone-builder/src/txpool/frame.rs` | Add the proof-frame verifier at `0x81a3` (network 20254 only). On 20254 the seals, votes and timeouts also use leanSPHINCS: use the same verifier in the seal check and in the `Scheme` of `v2/cert.rs`. |
 | Genesis config | `crates/xone-chainspec/` | Read the activation blocks and the public keys that our `genesis.json` holds. |
 | Scheme notes | `docs/pq/standards.md`, `docs/pq/implementations.md`, `docs/pq/hybrid.md`, `labs/pq/leanvm/` | Background and crate choices. |
 
@@ -53,7 +53,7 @@ The unchanged build cannot follow our networks. It accepts only 65-byte (ECDSA) 
 | leanXMSS-144 | 20252 | leanVM / leanSig (see `labs/pq/leanvm/`) | context `leanXMSS:n18:h32:w4v72T147` |
 | leanXMSS-160 | 20260 | leanVM, 160-bit parameter set | context `leanXMSS:h32w4T160` |
 | SLH-DSA-SHA2-128s | 20258 | `fips205 0.5.0` (pure Rust) | FIPS 205. Backup vote = ECDSA (65 B), then the revealed key (32 B), then the signature (7,856 B) = 7,953 B. The revealed key must match the commitment in the genesis. |
-| leanSPHINCS | 20254 | leanSig (stateless) | EIP-8141 proof frame, verifier `0x81a3` |
+| leanSPHINCS | 20254 | leanSig (stateless) | Seals, votes and timeouts (ECDSA + leanSPHINCS), and EIP-8141 proof frames, verifier `0x81a3` |
 
 **The source of truth is `networks/<id>/scheme.md`.** It gives, for each network: the byte layout of the seal, the vote and the timeout; the exact message (digest) that is signed; the activation blocks; and where the public keys are. If it differs from `docs/pq/hybrid.md` in xone-rs, follow `scheme.md`.
 
