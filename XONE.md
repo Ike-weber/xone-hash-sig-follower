@@ -126,7 +126,9 @@ If a block fails verification or a hash is different: find the first block that 
 
 ## 6. Transactions
 
-Use the test account in `networks/README.md` (test only). Send one transaction on each network, then check that your node imported the block that holds it and verified all of its signatures:
+**Get test funds first.** Follow "Test funds (txdc)" in `networks/README.md`: make one account for each network, ask the owner in an issue, and check the balance on your own node.
+
+Send each transaction **through your own node** (`eth_sendRawTransaction` on your HTTP port), so it goes from your node to the masternodes over p2p. Then check that your node imported the block that holds it and verified all of its signatures:
 
 | Network | Transaction |
 |---|---|
@@ -134,7 +136,14 @@ Use the test account in `networks/README.md` (test only). Send one transaction o
 | 20258 | A type `0x50` (post-quantum account) transaction signed with SLH-DSA-128s. |
 | 20254 | A type `0x06` frame transaction with a leanSPHINCS proof frame. |
 
-Send through your own node (`eth_sendRawTransaction` on your HTTP port), or through the RPC in `rpc.txt`.
+For each transaction, record:
+
+- the transaction hash and the block number;
+- `eth_getTransactionReceipt` on your node: `status` = `0x1`;
+- the sender and the recipient balance before and after, on your node and on the RPC in `rpc.txt` (they must be equal);
+- that the block hash and `stateRoot` on your node are equal to the RPC.
+
+Also send one transaction back to another participant's address, if more than one person syncs.
 
 ## 7. Stage 2 (optional): sign
 

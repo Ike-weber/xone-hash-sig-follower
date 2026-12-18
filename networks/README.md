@@ -19,9 +19,25 @@ For each network, the folder `<id>/` holds:
 - `rpc.txt`: the read RPC URL, to compare `hash` and `stateRoot`.
 - `scheme.md`: the scheme parameters, the byte layout of the seal and of the vote, the signed message, and where the public keys are.
 
-## Test account
+## Test funds (txdc)
 
-_tbd in Phase A._ Its key is public. Use it for test transactions only.
+The network owner holds a funder account on each network (put in the genesis `alloc`). Anyone who syncs a network can get test XDC (txdc) from it and send real transactions.
+
+1. **Make your accounts.**
+   - 20252, 20260: an ECDSA account (any wallet or `cast wallet new`).
+   - 20258: an SLH-DSA-128s post-quantum account (type `0x50`), made with your build.
+   - 20254: a leanSPHINCS frame account, made with your build.
+2. **Ask for funds.** Open an issue in this repository named `Funds: <your name>`, with one address for each network. Never send a secret key.
+3. **The owner sends txdc** (default 1,000 txdc per address per network) and replies with the transaction hashes.
+4. **Check that you received it** on your own node: `eth_getBalance <address> latest` must show the amount, and the funding block must be imported and verified by your node.
+
+Record each funding in the table below.
+
+| Date | Network | Recipient address | Amount (txdc) | Tx hash |
+|---|---|---|---|---|
+| | | | | |
+
+The funder key stays with the owner. Test funds have no value.
 
 ## Changes
 

@@ -63,7 +63,7 @@ The assignee:
    - the read RPC URL, to compare her results;
    - the activation blocks of the hash-based signatures;
    - the parameters of each scheme: the leanXMSS context strings, the byte layout of the seal and the vote, the message that is signed, and where the public keys are (the genesis key registry).
-3. Fund a test account on each network. Its key is public and for test transactions only.
+3. Hold a funder account on each network and send test XDC (txdc) to each participant who asks (see "Test funds" in `networks/README.md`).
 4. Keep the networks running until the task is accepted. Record restarts in `networks/CHANGELOG.md`.
 
 ## Phase B: what she does (owner: assignee)
@@ -102,7 +102,8 @@ The full commands and the code locations are in [`XONE.md`](XONE.md).
 - The node builds from the public repository with the commands above.
 - Her node syncs all four networks to the tip. `hash` and `stateRoot` match at the tip and at 10 sampled heights on each network.
 - Every hash-based signature in the synced blocks verifies. Her node refuses one tampered signature on each network.
-- One transaction on each network, confirmed in a block that her node verified.
+- She received txdc on each network and her node shows the correct balance.
+- One transaction on each network, sent through her own node, with receipt status `0x1`, confirmed in a block that her node verified.
 - A written comparison with her measurements, and one recommended scheme for consensus and one for accounts.
 - Stage 2, if done: at least one full epoch of her seals and votes accepted by our nodes.
 
