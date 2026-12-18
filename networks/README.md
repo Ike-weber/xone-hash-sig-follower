@@ -1,6 +1,6 @@
 # Network files
 
-We fill this folder in Phase A. Until a network shows **live** here, do not start syncing it.
+The network owner fills this folder. The specification of each network is in [`SPEC.md`](SPEC.md). Until a network shows **live** here, do not start syncing it.
 
 | Chain id | Scheme | Status | Genesis | Block 0 hash | Bootnodes | RPC | Activation blocks |
 |---|---|---|---|---|---|---|---|

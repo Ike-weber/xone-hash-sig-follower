@@ -57,7 +57,7 @@ The assignee:
 
 ## Phase A: what the network owner does first
 
-1. Run the four networks with all four hash-based signatures active: 4 masternodes each, block time 2 s, V2 from block 900.
+1. Run the four networks with all four hash-based signatures active, as specified in [`networks/SPEC.md`](networks/SPEC.md).
 2. Publish in [`networks/`](networks/README.md), for each network:
    - `genesis.json` and the block 0 hash;
    - bootnodes (enode URLs) on a public IP, with the p2p port open;
