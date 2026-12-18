@@ -3,6 +3,7 @@
 **Repository to build:** https://github.com/xOneSH/xone-rs (public, AGPL-3.0-or-later)
 **Networks:** four networks that the network owner runs, with all four hash-based signatures active (see [`networks/`](networks/README.md)). The owner shares the genesis files, bootnodes and RPC endpoints in this repository.
 **xOne instructions:** [`XONE.md`](XONE.md) (build, apply the signatures, sync, check, transact).
+**Task ID:** `XHS-1`
 **Assignee:** _to be set_
 **Status:** draft, 19 December 2026. The networks are not started yet (see "Phase A").
 
@@ -177,7 +178,7 @@ Test each verifier with its reference vectors. Join each network with the genesi
 - Measure the signature size, block growth, verify time and time to tip.
 - Recommend one scheme for consensus and one for accounts, with the numbers.
 
-Use one commit, with the task ID first in the message.
+Use one commit, with the task ID `XHS-1` first in the message.
 
 ## Workflow
 
