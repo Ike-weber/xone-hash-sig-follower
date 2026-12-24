@@ -12,7 +12,7 @@ Every network uses **only hash-based post-quantum signatures**. Each consensus s
 | Block period | 2 s |
 | Epoch | 900 blocks (gap 450) |
 | Masternodes | 4 |
-| Hash-based signing active from | block 900 (the V2 switch). Before it: ECDSA only |
+| Hash-based signing active from | a V2 round far after the V2 switch, `config.xonePqProfileLab.activeFromRound`. Before it: ECDSA only |
 | Signed messages | block seal, V2 vote, V2 timeout |
 | Hybrid layout | `ECDSA (65 B) ‖ hash-based signature` in the header `validator` field (seal) and in each QC / TC signature (vote, timeout) |
 | Signed digest | the same digest that ECDSA signs (seal hash, vote hash, timeout hash), with the scheme's context string |
@@ -85,7 +85,7 @@ Every network uses **only hash-based post-quantum signatures**. Each consensus s
 ## Ready check (before marking a network live)
 
 - The head grows every 2 s and all 4 masternodes seal blocks.
-- From block 900, every seal, vote and timeout carries the hybrid signature with the sizes above.
+- From the start round, every seal, vote and timeout carries the hybrid signature with the sizes above.
 - The full-history follower syncs from block 0 to the tip.
 - The faucet sends a transfer, and the receipt shows `status` `0x1`.
 - The files above are in `networks/<id>/`, and the row in [`README.md`](README.md) says **live**.

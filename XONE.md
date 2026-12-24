@@ -78,7 +78,7 @@ The parameters below are those of the xOneSH reference networks (5052, 5054, 505
 | SLH-DSA-SHA2-128s | 20258 | `fips205 0.5.0` (pure Rust) | FIPS 205. Seals, votes and timeouts = ECDSA (65 B) + SLH-DSA (7,856 B); exact layout and key location in `networks/20258/scheme.md`. Also type `0x50` account transactions. |
 | leanSPHINCS | 20254 | leanSig (stateless) | Seals, votes and timeouts (ECDSA + leanSPHINCS), and EIP-8141 proof frames, verifier `0x81a3` |
 
-The specification of each network (sizes, layout, activation at block 900) is in [`networks/SPEC.md`](networks/SPEC.md). **The source of truth is `networks/<id>/scheme.md`.** It gives, for each network: the byte layout of the seal, the vote and the timeout; the exact message (digest) that is signed; the activation blocks; and where the public keys are. If it differs from `docs/pq/hybrid.md` in xone-rs, follow `scheme.md`.
+The specification of each network (sizes, layout) is in [`networks/SPEC.md`](networks/SPEC.md). **The source of truth is `networks/<id>/scheme.md`.** It gives, for each network: the byte layout of the seal, the vote and the timeout; the exact message (digest) that is signed; the rule for the start of the hash-based signatures; and where the public keys are. If it differs from `docs/pq/hybrid.md` in xone-rs, follow `scheme.md`.
 
 ### 3.3 Rules
 

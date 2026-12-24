@@ -3,14 +3,14 @@
 | Item | Value |
 |---|---|
 | Chain id | 20258 |
-| Block 0 hash | `0xe0453965269d0a25f78e1807e53f583a936db1fd9a87974ee788855e04a43442` |
+| Block 0 hash | `0x2975dfd8f7f4bee3eb9bc3e5b5d5c19d3d31a874ff5c1d7ad357f0196d4f584f` |
 | Genesis | [`genesis.json`](genesis.json) |
 | Bootnode | [`bootnodes.txt`](bootnodes.txt) |
 | RPC | [`rpc.txt`](rpc.txt) (read-only use; send your transactions through your own node) |
-| Faucet address | `0x216A43534A26A177574CAb8d325ADaEf4b1CCbC9` (key held by the owner) |
-| Consensus | XDPoS. V1 from block 0, V2 from block 900. Period 2 s, epoch 900, gap 450 |
+| Faucet address | `0xc8f5039a2f1602fcc0b65a03a0191ce9e5e6b489` (key held by the owner) |
+| Consensus | XDPoS. V1 from block 0, V2 from block 900, hash-based signatures later (see below). Period 2 s, epoch 900, gap 450 |
 | Masternodes | 4 (the key rows below) |
-| Started | 2026-12-19 (UTC) |
+| Started | 2026-12-24 (UTC) |
 
 ## Signature
 
@@ -23,8 +23,28 @@
 | Public key | 32 B (`PK.seed ‖ PK.root`) |
 | Hash-based signature | 7,856 B |
 | Hybrid signature | ECDSA (65 B), then the SLH-DSA signature (7,856 B) = **7,921 B** |
-| Where | header `validator` field (seal) from block 900; each signature in the QC (votes) and the TC (timeouts) |
+| Where | header `validator` field (seal), each signature in the QC (votes) and in the TC (timeouts), **from the start round on** (see "Start of the hash-based signatures") |
 | Rule | both halves must verify. Stateless: no leaf rule, no leaf index |
+
+## Start of the hash-based signatures
+
+The chain does not start with them. It has three parts:
+
+1. XDPoS V1, ECDSA.
+2. XDPoS V2, ECDSA only: seals, votes and timeouts are 65 bytes, and the V1/V2 rules of an ordinary XDC chain apply.
+3. XDPoS V2 with the hybrid signature above.
+
+Part 3 starts at a **V2 round**, not at a block number: `config.xonePqProfileLab.activeFromRound` in the genesis. The round decides for each message by itself:
+
+| Message | Round that decides |
+|---|---|
+| block seal | the round of the block |
+| vote, and each signature of a QC | the round of the block that is voted for |
+| timeout, and each signature of a TC | the round of the timeout |
+
+So the first block with a hybrid seal still carries a QC with 65-byte signatures. Before the start only the 65-byte form is valid. From the start on only the hybrid form is valid. A node must refuse the other form on both sides.
+
+A round that times out makes no block. The start block is therefore not a fixed number that this file can give you: find it on your own node and prove it (last ECDSA-only seal, first hybrid seal, first hybrid QC, with their block hashes).
 
 ## Signed message (both halves sign the same 36 bytes)
 
@@ -40,12 +60,12 @@ Each row holds the masternode address, its SLH-DSA public key and a proof of pos
 
 | # | Address | Public key |
 |---|---|---|
-| 1 | `0x5f4f2472c602206960d90fedab6f60a6a5666b49` | `0x5d02446754b0ff2362a13d540440e7146eaca7c234825f80b7f24b6e7168e95c` |
-| 2 | `0xc698196e48ab349e1b36ff22cdda96f113715bc6` | `0x74b285270cdfa6f76cd641aab20fecab592e7c34d762fad8c3f57e98ccc4fa12` |
-| 3 | `0x902374c87be89c8b76660b50f74ac3b7402bc0b0` | `0x809a2bdf27f8e7f29022b5c45f42ca7e178a5694eedc98fe2f46fc1d2a545a91` |
-| 4 | `0xaefa0af63a46220f249cf4c6b5f4f66f67854708` | `0xd9b3fa4347d8b54fc5ab6a688e5269d9e846337c65fb9579c4ddbce7dc66b39c` |
+| 1 | `0xb643105d940316b556fe6877fe74f8b52ec6e314` | `0x11048f8f2784461d71ecc5ca821b8ca32b70e2dfbf25c5e250ed0672de2dddcb` |
+| 2 | `0xc59b209dd1592072991337b55ce204eee2800946` | `0xd7d817d19a503c1b2671fe1cefad6a70682e3930af7d4f88d752ccdb5cc47889` |
+| 3 | `0x60b71d8523cbb581abd81eff092dc4c5b2dac938` | `0x19714f4007925c8f2d39e6f7c82177794bf0c8e2e86efe106a3a48f39dca571a` |
+| 4 | `0x44a102dfa95ba900d76773caaa7187adfcbaffa2` | `0x3264abf607349e8d5bcd2743b61ffdaaf1e49f53f4bbc0e3017ff122d5ae2545` |
 
-Other fields of the profile row: `timeoutForm` = `roundOnly`, `switchCommittee` = `headView`, `rosterCheck` = `setOnly`, `missingInputs` = `pendingNotCounted`, `keysetVersion` = 1, `keysetHash` = `0x5f3c091420ae6492933b2402d22b2cc721b0cc234bfb9b90472d1c5e4ce9397a`.
+Other fields of the profile row: `timeoutForm` = `roundOnly`, `switchCommittee` = `headView`, `rosterCheck` = `setOnly`, `missingInputs` = `pendingNotCounted`, `keysetVersion` = 1, `keysetHash` = `0xcae8274332063aa956956fffc8bb3dacec30089dca5deebea7f63ed9acb1f967`.
 
 ## Transactions
 
@@ -53,4 +73,4 @@ Accounts are ECDSA on this run. Type `0x50` SLH-DSA account transactions (SPEC.m
 
 ## Reach
 
-The bootnode and the RPC are on the owner's Tailscale network (`100.74.163.19`). Ask the owner for access.
+Bootnode and RPC: see [`bootnodes.txt`](bootnodes.txt) and [`rpc.txt`](rpc.txt).

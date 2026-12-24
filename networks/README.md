@@ -4,10 +4,10 @@ The network owner fills this folder. The specification of each network is in [`S
 
 | Chain id | Scheme | Status | Genesis | Block 0 hash | Bootnodes | RPC | Activation blocks |
 |---|---|---|---|---|---|---|---|
-| 20252 | leanXMSS-144 | **live** (hash-based signing verified from block 901) | [`20252/genesis.json`](20252/genesis.json) | `0xf664e7f0…57cf4` | [`20252/bootnodes.txt`](20252/bootnodes.txt) | [`20252/rpc.txt`](20252/rpc.txt) | V2 + signing at 900 ([`scheme.md`](20252/scheme.md)) |
+| 20252 | leanXMSS-144 | **live** | [`20252/genesis.json`](20252/genesis.json) | `0xdcc86f7c…cd9b2` | [`20252/bootnodes.txt`](20252/bootnodes.txt) | [`20252/rpc.txt`](20252/rpc.txt) | V2 at 900; hash-based signatures start later ([`scheme.md`](20252/scheme.md)) |
 | 20254 | leanSPHINCS consensus + frames | not started (the owner's xOne build has no leanSPHINCS consensus signature yet) | - | - | - | - | - |
-| 20258 | SLH-DSA-128s seals, votes, timeouts | **live** (hash-based signing verified from block 901) | [`20258/genesis.json`](20258/genesis.json) | `0xe0453965…43442` | [`20258/bootnodes.txt`](20258/bootnodes.txt) | [`20258/rpc.txt`](20258/rpc.txt) | V2 + signing at 900 ([`scheme.md`](20258/scheme.md)); `0x50` accounts not yet |
-| 20260 | leanXMSS-160 | **live** (hash-based signing verified from block 901) | [`20260/genesis.json`](20260/genesis.json) | `0xa4cae48c…45176` | [`20260/bootnodes.txt`](20260/bootnodes.txt) | [`20260/rpc.txt`](20260/rpc.txt) | V2 + signing at 900 ([`scheme.md`](20260/scheme.md)) |
+| 20258 | SLH-DSA-128s seals, votes, timeouts | **live** | [`20258/genesis.json`](20258/genesis.json) | `0x2975dfd8…f584f` | [`20258/bootnodes.txt`](20258/bootnodes.txt) | [`20258/rpc.txt`](20258/rpc.txt) | V2 at 900; hash-based signatures start later ([`scheme.md`](20258/scheme.md)); `0x50` accounts not yet |
+| 20260 | leanXMSS-160 | **live** | [`20260/genesis.json`](20260/genesis.json) | `0xd093dcf5…9f8e9` | [`20260/bootnodes.txt`](20260/bootnodes.txt) | [`20260/rpc.txt`](20260/rpc.txt) | V2 at 900; hash-based signatures start later ([`scheme.md`](20260/scheme.md)) |
 
 Every network uses only hash-based post-quantum signatures (no ML-DSA).
 
@@ -18,6 +18,16 @@ For each network, the folder `<id>/` holds:
 - `bootnodes.txt`: one enode URL on each line.
 - `rpc.txt`: the read RPC URL, to compare `hash` and `stateRoot`.
 - `scheme.md`: the scheme parameters, the byte layout of the seal and of the vote, the signed message, and where the public keys are.
+
+## Address of the owner's node
+
+`bootnodes.txt` and `rpc.txt` hold `OWNER_HOST` in place of the address. The owner sends you the address. Put it in once:
+
+```sh
+sed -i.bak "s/OWNER_HOST/<address from the owner>/" networks/*/bootnodes.txt networks/*/rpc.txt
+```
+
+The genesis files need no change. You can already check your block 0 hash without the address.
 
 ## Test funds (txdc)
 
