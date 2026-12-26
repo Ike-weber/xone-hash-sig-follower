@@ -3,14 +3,14 @@
 | Item | Value |
 |---|---|
 | Chain id | 20252 |
-| Block 0 hash | `0xdcc86f7cbd7a6f1531aba9563b05a273b76040df6d955bfb4fa877bb1c1cd9b2` |
+| Block 0 hash | `0xed2db68530c6db49c686b08d08acb14247dd10209add7eb7a52cb6d4aa99f7d2` |
 | Genesis | [`genesis.json`](genesis.json) |
 | Bootnode | [`bootnodes.txt`](bootnodes.txt) |
 | RPC | [`rpc.txt`](rpc.txt) (read-only use; send your transactions through your own node) |
-| Faucet address | `0x3cc855244455fcc4314ec701c3788d9295cce6c9` (key held by the owner) |
-| Consensus | XDPoS. V1 from block 0, V2 from block 900, hash-based signatures later (see below). Period 2 s, epoch 900, gap 450 |
+| Faucet address | `0x87642f6a385263e072863106ab5d28b7d2dfe341` (key held by the owner) |
+| Consensus | XDPoS. V1 from block 0, V2 from block 900. Period 2 s, epoch 900, gap 450 |
 | Masternodes | 4 (the key rows below) |
-| Started | 2026-12-24 (UTC) |
+| Started | 2026-12-25 (UTC), new keys and genesis |
 
 ## Signature
 
@@ -22,28 +22,8 @@
 | Public key | 36 B |
 | Hash-based signature | 1,894 B |
 | Hybrid signature | ECDSA (65 B), then the leanXMSS-144 signature (1,894 B) = **1,959 B** |
-| Where | header `validator` field (seal), each signature in the QC (votes) and in the TC (timeouts), **from the start round on** (see "Start of the hash-based signatures") |
+| Where | header `validator` field (seal) from block 900; each signature in the QC (votes) and the TC (timeouts) |
 | Rule | both halves must verify |
-
-## Start of the hash-based signatures
-
-The chain does not start with them. It has three parts:
-
-1. XDPoS V1, ECDSA.
-2. XDPoS V2, ECDSA only: seals, votes and timeouts are 65 bytes, and the V1/V2 rules of an ordinary XDC chain apply.
-3. XDPoS V2 with the hybrid signature above.
-
-Part 3 starts at a **V2 round**, not at a block number: `config.xonePqProfileLab.activeFromRound` in the genesis. The round decides for each message by itself:
-
-| Message | Round that decides |
-|---|---|
-| block seal | the round of the block |
-| vote, and each signature of a QC | the round of the block that is voted for |
-| timeout, and each signature of a TC | the round of the timeout |
-
-So the first block with a hybrid seal still carries a QC with 65-byte signatures. Before the start only the 65-byte form is valid. From the start on only the hybrid form is valid. A node must refuse the other form on both sides.
-
-A round that times out makes no block. The start block is therefore not a fixed number that this file can give you: find it on your own node and prove it (last ECDSA-only seal, first hybrid seal, first hybrid QC, with their block hashes).
 
 ## Signed message (both halves sign the same 36 bytes)
 
@@ -71,11 +51,11 @@ Kind codes: vote = 1, timeout = 2, seal = 3. Code 4 is the proof of possession, 
 
 ## Leaf rule (stateful key)
 
-`leafRule` = `{"kind": "fixed", "originRound": 17100, "stride": 3}`. Every validator uses the same leaf in a round:
+`leafRule` = `{"kind": "fixed", "originRound": 1, "stride": 3}`. Every validator uses the same leaf in a round:
 
 `leaf = (round - originRound) * stride + 1 + slot`, with slot vote = 0, timeout = 1, seal = 2.
 
-A signature on any other leaf is invalid. With the key range below, the last round that can be signed is **1,417,099** (about 32 days at 2 s if no round times out). The owner renews the keys before that.
+A signature on any other leaf is invalid. With the key range below, the last round that can be signed is **1,400,000** (about 32 days at 2 s if no round times out). The owner renews the keys before that.
 
 ## Masternode keys (genesis `config.xonePqProfileLab.keys`)
 
@@ -83,13 +63,13 @@ Each row holds the masternode address, its leaf range, its leanXMSS-144 public k
 
 | # | Address | Leaves |
 |---|---|---|
-| 1 | `0x19b7f1acc6d74586b0a8766a801e6ca148a1ab96` | 1 to 4,200,000 |
-| 2 | `0x43908d77822befa1db9261a9af6e063aba595494` | 1 to 4,200,000 |
-| 3 | `0xbab30e26db44e307616ba08df2865417a6197fbf` | 1 to 4,200,000 |
-| 4 | `0xd9b8dd2fa8e5970330d67425dde44c8122b3849e` | 1 to 4,200,000 |
+| 1 | `0x68964d97d0889699a46b41b684d8a4a65a3d3ae4` | 1 to 4,200,000 |
+| 2 | `0x1287e882d842907c57acea5be70e3e0f79b458fa` | 1 to 4,200,000 |
+| 3 | `0xf0388ff68ee078d64a324581bc56db72135a69af` | 1 to 4,200,000 |
+| 4 | `0x88ba17e30e08cb4ed4a460cbf94b589fe9499e3c` | 1 to 4,200,000 |
 
 Other fields of the profile row: `timeoutForm` = `roundOnly`, `switchCommittee` = `headView`, `rosterCheck` = `setOnly`, `missingInputs` = `pendingNotCounted`.
 
 ## Reach
 
-Bootnode and RPC: see [`bootnodes.txt`](bootnodes.txt) and [`rpc.txt`](rpc.txt).
+The RPC is public. The bootnode is on the owner's Tailscale network (`100.76.192.104`). To get access and join, follow [`../JOIN.md`](../JOIN.md).
