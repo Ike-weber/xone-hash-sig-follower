@@ -74,7 +74,7 @@ index b96209c..69899ba 100644
              .arg(Arg::new("out").long("out").value_name("dir").required(true).help("New or empty output directory (0700); files are 0600"))
              .arg(Arg::new("chain-id").long("chain-id").value_name("id").required(true).help("Chain id the proofs of possession are bound to"))
 diff --git a/crates/xone-chainspec/src/lib.rs b/crates/xone-chainspec/src/lib.rs
-index d0a8e78..d1a732f 100644
+index d0a8e78..4fac92a 100644
 --- a/crates/xone-chainspec/src/lib.rs
 +++ b/crates/xone-chainspec/src/lib.rs
 @@ -189,6 +189,9 @@ pub enum PqPair {
@@ -95,7 +95,32 @@ index d0a8e78..d1a732f 100644
          }
      }
  
-@@ -366,6 +370,7 @@ impl PqProfile {
+@@ -316,6 +320,11 @@ pub struct PqProfile {
+     /// rules of section 3.3.
+     #[serde(default)]
+     pub next_keysets: Vec<PqKeyset>,
++    /// The first V2 round signed under the profile. A vote, timeout, seal or certificate of a round
++    /// below it is classical ECDSA; at or above it only the profile's item is valid. Absent: the whole
++    /// V2 part of the chain, as before. Not above it: the leaf rule's `originRound` (checked at load).
++    #[serde(default)]
++    pub active_from_round: Option<u64>,
+ }
+ 
+ /// A key set of the profile that takes over at an epoch switch ([`PqProfile::next_keysets`]).
+@@ -352,6 +361,12 @@ pub struct KeysetRef<'a> {
+ 
+ #[cfg(feature = "pq-profiles-lab")]
+ impl PqProfile {
++    /// Whether a message of V2 round `round` is signed under the profile
++    /// ([`Self::active_from_round`]).
++    pub fn active_at(&self, round: u64) -> bool {
++        self.active_from_round.is_none_or(|from| round >= from)
++    }
++
+     /// The first 4 bytes of keccak256 over every field of the row that changes what a signature
+     /// means or which keys sign: ids, pair, the four rule choices, the keyset version and hash (which
+     /// commits the keys). Peers compare it in the RLPx Hello (`xprof` capability), so two nodes
+@@ -366,6 +381,7 @@ impl PqProfile {
              PqPair::EcdsaFalcon512 => 2,
              PqPair::EcdsaFalcon1024 => 3,
              PqPair::EcdsaLeanXmss160 => 4,
@@ -103,11 +128,40 @@ index d0a8e78..d1a732f 100644
          });
          b.push(match self.timeout_form {
              TimeoutForm::WithGap => 0,
+@@ -402,6 +418,11 @@ impl PqProfile {
+             b.extend_from_slice(&k.origin_round.unwrap_or(u64::MAX).to_be_bytes());
+             b.extend_from_slice(k.keyset_hash.as_slice());
+         }
++        // as above: the tag of a row without a later start is unchanged
++        if let Some(from) = self.active_from_round {
++            b.extend_from_slice(b"activeFromRound");
++            b.extend_from_slice(&from.to_be_bytes());
++        }
+         let h = alloy_primitives::keccak256(&b);
+         u32::from_be_bytes([h[0], h[1], h[2], h[3]])
+     }
 diff --git a/crates/xone-chainspec/src/networks.rs b/crates/xone-chainspec/src/networks.rs
-index 7d0b970..13d8bda 100644
+index 7d0b970..0e6e985 100644
 --- a/crates/xone-chainspec/src/networks.rs
 +++ b/crates/xone-chainspec/src/networks.rs
-@@ -859,6 +859,7 @@ fn check_keyset(
+@@ -785,7 +785,15 @@ fn parse_pq_profile(v: &Value, spec: &ChainSpec) -> Result<crate::PqProfile, Err
+         LeafRule::Fixed { stride, .. } if !matches!(stride, 3 | 4) => {
+             return refuse(format!("leafRule stride {stride} (expected 3 or 4)"))
+         }
+-        LeafRule::Fixed { .. } => {}
++        LeafRule::Fixed { origin_round, .. } => {
++            if let Some(from) = p.active_from_round {
++                if from == 0 || origin_round > from {
++                    return refuse(format!(
++                        "activeFromRound {from}: it is at least 1 and not below leafRule originRound {origin_round}"
++                    ));
++                }
++            }
++        }
+     }
+     if p.roster == RosterCheck::ExactOrder {
+         return refuse(
+@@ -859,6 +867,7 @@ fn check_keyset(
          crate::PqPair::EcdsaMlDsa65 => xone_pq_profile::pair::PqPair::EcdsaMlDsa65,
          crate::PqPair::EcdsaFalcon512 => xone_pq_profile::pair::PqPair::EcdsaFalcon512,
          crate::PqPair::EcdsaFalcon1024 => xone_pq_profile::pair::PqPair::EcdsaFalcon1024,
@@ -116,7 +170,7 @@ index 7d0b970..13d8bda 100644
      for (i, k) in keys.iter().enumerate() {
          let Some(pop) = &k.pop else {
 diff --git a/crates/xone-chainspec/tests/pq_profile.rs b/crates/xone-chainspec/tests/pq_profile.rs
-index b1974a5..96ded54 100644
+index b1974a5..b04acde 100644
 --- a/crates/xone-chainspec/tests/pq_profile.rs
 +++ b/crates/xone-chainspec/tests/pq_profile.rs
 @@ -49,6 +49,11 @@ fn proof(
@@ -154,6 +208,65 @@ index b1974a5..96ded54 100644
      ]
  }
  
+@@ -751,3 +762,22 @@ fn falcon1024_row_loads_and_refuses_wrong_keys() {
+     });
+     assert!(load(&g).is_err());
+ }
++
++#[test]
++fn a_later_start_is_read_bounded_and_changes_the_tag() {
++    let base = load(&genesis(lean())).unwrap();
++    let row = base.pq_profile().unwrap();
++    assert!(row.active_from_round.is_none() && row.active_at(0));
++    let with = |from: u64| {
++        let mut p = lean();
++        p["activeFromRound"] = json!(from);
++        genesis(p)
++    };
++    let later = load(&with(1_800)).unwrap();
++    let p = later.pq_profile().unwrap();
++    assert!(!p.active_at(1_799) && p.active_at(1_800));
++    assert_ne!(p.tag(), row.tag());
++    // below the leaf rule's originRound (1790) a leaf number would not exist
++    refused(&with(1_789), "activeFromRound");
++    refused(&with(0), "activeFromRound");
++}
+diff --git a/crates/xone-consensus/src/unit.rs b/crates/xone-consensus/src/unit.rs
+index 61d7a98..e5180fe 100644
+--- a/crates/xone-consensus/src/unit.rs
++++ b/crates/xone-consensus/src/unit.rs
+@@ -381,6 +381,13 @@ impl<St: SafetyStore, B: Backend> SafetyUnit<St, B> {
+         self.profile.is_some()
+     }
+ 
++    /// Lab only: whether a message of V2 round `round` is signed under the signature profile. False
++    /// before the row's start round: that message is classical, and never a hybrid item.
++    #[cfg(feature = "pq-profiles-lab")]
++    pub fn profile_active(&self, round: u64) -> bool {
++        self.profile.as_ref().is_some_and(|p| p.active_at(round))
++    }
++
+     /// Lab only: the round of the chain head, read by a timeout under the profile's `HeadView` rule.
+     #[cfg(feature = "pq-profiles-lab")]
+     pub fn set_profile_head_round(&mut self, round: u64) {
+@@ -402,7 +409,7 @@ impl<St: SafetyStore, B: Backend> SafetyUnit<St, B> {
+     ) -> Result<Signature, UnitError> {
+         // under a signature profile a V2 message is signed only as a hybrid item, never classical-only
+         #[cfg(feature = "pq-profiles-lab")]
+-        if self.profile.is_some() && intent.kind != Kind::SealV1 {
++        if intent.kind != Kind::SealV1 && self.profile_active(intent.round) {
+             return Err(crate::v2::profile_sign::ProfileSignError::NoTypedAction.into());
+         }
+         let domain = match intent.kind {
+@@ -657,7 +664,7 @@ impl<St: SafetyStore, B: Backend> Sealer for SafetyUnit<St, B> {
+         payload: &[u8],
+         machine: Option<&SafetyRecord>,
+     ) -> Result<Signature, UnitError> {
+-        if self.profile.is_some() {
++        if self.profile_active(intent.round) {
+             return self.sign_profiled(intent, typed, payload, machine);
+         }
+         self.sign_payload(intent, payload, machine)
 diff --git a/crates/xone-consensus/src/v2/pq_metrics.rs b/crates/xone-consensus/src/v2/pq_metrics.rs
 index 59e2061..5e768f3 100644
 --- a/crates/xone-consensus/src/v2/pq_metrics.rs
@@ -178,7 +291,7 @@ index 59e2061..5e768f3 100644
  
  /// One key set the signer holds a key for.
 diff --git a/crates/xone-consensus/src/v2/profile.rs b/crates/xone-consensus/src/v2/profile.rs
-index 4cb0cb7..8ff1949 100644
+index 4cb0cb7..379431a 100644
 --- a/crates/xone-consensus/src/v2/profile.rs
 +++ b/crates/xone-consensus/src/v2/profile.rs
 @@ -74,6 +74,7 @@ fn lib_pair(p: RowPair) -> PqPair {
@@ -189,11 +302,56 @@ index 4cb0cb7..8ff1949 100644
      }
  }
  
+@@ -349,7 +350,7 @@ pub fn vote_scheme<'a, C: Chain>(
+     info: &BlockInfo,
+     gap: u64,
+ ) -> Result<Option<ProfileScheme<'a>>, ProfileError> {
+-    let Some((spec, p)) = chain_profile(c) else {
++    let Some((spec, p)) = chain_profile(c, info.round) else {
+         return Ok(None);
+     };
+     let epoch =
+@@ -363,7 +364,7 @@ pub fn timeout_scheme<'a, C: Chain>(
+     round: u64,
+     gap: u64,
+ ) -> Result<Option<ProfileScheme<'a>>, ProfileError> {
+-    let Some((spec, p)) = chain_profile(c) else {
++    let Some((spec, p)) = chain_profile(c, round) else {
+         return Ok(None);
+     };
+     let epoch = timeout_committee(c, spec, p, round)?.epoch;
+@@ -374,9 +375,11 @@ pub fn timeout_scheme<'a, C: Chain>(
+     )))
+ }
+ 
+-fn chain_profile<C: Chain>(c: &C) -> Option<(&ChainSpec, &PqProfile)> {
++/// The spec and profile row that apply to a message of `round`: `None` on a chain without a row and
++/// for a round before the row's start, where the caller keeps the classical check.
++pub fn chain_profile<C: Chain>(c: &C, round: u64) -> Option<(&ChainSpec, &PqProfile)> {
+     let spec = c.pq_profile()?;
+-    Some((spec, spec.pq_profile()?))
++    Some((spec, spec.pq_profile().filter(|p| p.active_at(round))?))
+ }
+ 
+ /// A quorum certificate under the profile: the size gate, then the signatures of
 diff --git a/crates/xone-consensus/src/v2/profile_sign.rs b/crates/xone-consensus/src/v2/profile_sign.rs
-index ea4fe65..d45613c 100644
+index ea4fe65..3121045 100644
 --- a/crates/xone-consensus/src/v2/profile_sign.rs
 +++ b/crates/xone-consensus/src/v2/profile_sign.rs
-@@ -184,6 +184,9 @@ fn refusal_reason(r: &Refusal) -> &'static str {
+@@ -115,6 +115,12 @@ impl LogStore for BoxStore {
+     fn sync_dir(&mut self) -> std::io::Result<()> {
+         self.0.sync_dir()
+     }
++    fn still(&self, len: u64, tail: &[u8]) -> std::io::Result<bool> {
++        self.0.still(len, tail)
++    }
++    fn replace(&mut self, bytes: &[u8]) -> std::io::Result<bool> {
++        self.0.replace(bytes)
++    }
+ }
+ 
+ /// A signing key behind a pointer (the leaf log is generic over a sized key).
+@@ -184,6 +190,9 @@ fn refusal_reason(r: &Refusal) -> &'static str {
          Refusal::KeyRange => "key_range",
          Refusal::WrongKey => "wrong_key",
          Refusal::Sign(_) => "sign",
@@ -203,7 +361,73 @@ index ea4fe65..d45613c 100644
      }
  }
  
-@@ -573,6 +576,7 @@ fn lib_pair(p: RowPair) -> PqPair {
+@@ -314,6 +323,23 @@ impl ProfileSigner {
+         pq_metrics::set_next_switch_round(next_switch_round(&self.spec, round));
+     }
+ 
++    /// Whether a message of `round` is signed under the profile, else classically
++    /// (`PqProfile::active_from_round`).
++    pub fn active_at(&self, round: u64) -> bool {
++        self.spec.pq_profile().is_none_or(|p| p.active_at(round))
++    }
++
++    /// The highest round of `rec` signed under the profile: a round before the row's start was signed
++    /// classically and has no line in the leaf log, so it proves nothing about the log.
++    fn highest_profiled(&self, rec: &SafetyRecord) -> u64 {
++        [SafetyKind::Vote, SafetyKind::Timeout, SafetyKind::Propose]
++            .into_iter()
++            .map(|k| rec.signed[kind_index(k)].round)
++            .filter(|r| self.active_at(*r))
++            .max()
++            .unwrap_or(0)
++    }
++
+     fn profile(&self) -> Result<&PqProfile, ProfileSignError> {
+         self.spec.pq_profile().ok_or(ProfileSignError::NoProfile)
+     }
+@@ -323,7 +349,7 @@ impl ProfileSigner {
+     /// ([`ProfileSignError::LeafLogLost`]). A key set that has not signed yet may keep an empty
+     /// log. A log that is merely behind the record is [`Self::log_behind`].
+     pub fn check_record(&self, rec: &SafetyRecord) -> Result<(), ProfileSignError> {
+-        let signed_round = highest_signed(rec);
++        let signed_round = self.highest_profiled(rec);
+         // every log empty, or one key set the record has signed with and whose log is empty
+         if signed_round > 0
+             && (self.slots.iter().all(|s| s.log.records() == 0)
+@@ -367,7 +393,7 @@ impl ProfileSigner {
+             return true;
+         };
+         let owns = |round: u64| -> bool {
+-            if round == 0 {
++            if round == 0 || !self.active_at(round) {
+                 return false;
+             }
+             let Some(epoch) = epoch_number(&self.spec, round) else {
+@@ -394,7 +420,7 @@ impl ProfileSigner {
+     /// key set the record has signed with is also lost, and is not reported here. A crash between
+     /// the record and the first leaf line of a round looks the same, so strict mode fails closed on it.
+     pub fn log_behind(&self, rec: &SafetyRecord) -> Option<(u64, u64)> {
+-        let signed_round = highest_signed(rec);
++        let signed_round = self.highest_profiled(rec);
+         if signed_round == 0 || self.slots.iter().all(|s| s.log.records() == 0) {
+             return None;
+         }
+@@ -488,14 +514,6 @@ impl ProfileSigner {
+     }
+ }
+ 
+-fn highest_signed(rec: &SafetyRecord) -> u64 {
+-    [SafetyKind::Vote, SafetyKind::Timeout, SafetyKind::Propose]
+-        .into_iter()
+-        .map(|k| rec.signed[kind_index(k)].round)
+-        .max()
+-        .unwrap_or(0)
+-}
+-
+ pub(crate) fn kind_index(k: SafetyKind) -> usize {
+     match k {
+         SafetyKind::Vote => 0,
+@@ -573,6 +591,7 @@ fn lib_pair(p: RowPair) -> PqPair {
          RowPair::EcdsaMlDsa65 => PqPair::EcdsaMlDsa65,
          RowPair::EcdsaFalcon512 => PqPair::EcdsaFalcon512,
          RowPair::EcdsaFalcon1024 => PqPair::EcdsaFalcon1024,
@@ -211,7 +435,7 @@ index ea4fe65..d45613c 100644
      }
  }
  
-@@ -681,6 +685,11 @@ pub fn key_from_secret(
+@@ -681,6 +700,43 @@ pub fn key_from_secret(
                  .map_err(|_| bad("Falcon-1024 seed length"))?;
              Ok(Box::new(Falcon1024Key::from_seed(&seed)))
          }
@@ -223,8 +447,111 @@ index ea4fe65..d45613c 100644
          _ => Err(bad("the key file's algorithm is not the profile's pair")),
      }
  }
++
++#[cfg(test)]
++mod box_store_tests {
++    use super::*;
++
++    /// The boxed store hands every call on. A default left in place would reread the whole log on each
++    /// append and never compact it.
++    #[test]
++    fn the_boxed_store_forwards_still_and_replace() {
++        struct Probe;
++        impl LogStore for Probe {
++            fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
++                panic!("the default `still` ran")
++            }
++            fn append(&mut self, _: &[u8]) -> std::io::Result<()> {
++                Ok(())
++            }
++            fn sync(&mut self) -> std::io::Result<()> {
++                Ok(())
++            }
++            fn still(&self, len: u64, tail: &[u8]) -> std::io::Result<bool> {
++                Ok(len == 7 && tail == b"t")
++            }
++            fn replace(&mut self, bytes: &[u8]) -> std::io::Result<bool> {
++                Ok(bytes == b"new")
++            }
++        }
++        let mut b = BoxStore(Box::new(Probe));
++        assert!(b.still(7, b"t").unwrap());
++        assert!(b.replace(b"new").unwrap());
++    }
++}
+diff --git a/crates/xone-consensus/src/v2/syncinfo.rs b/crates/xone-consensus/src/v2/syncinfo.rs
+index 87d2d5a..c904e98 100644
+--- a/crates/xone-consensus/src/v2/syncinfo.rs
++++ b/crates/xone-consensus/src/v2/syncinfo.rs
+@@ -98,8 +98,7 @@ pub(crate) fn verify<S: Scheme, C: Chain>(
+     // lab only: a chain with a profile row checks the TC by the profile, against the committee the profile
+     // names for a timeout; a missing input is pending and the TC is not counted
+     #[cfg(feature = "pq-profiles-lab")]
+-    if let Some(spec) = c.pq_profile() {
+-        let p = spec.pq_profile().ok_or(Error::NoV2)?;
++    if let Some((spec, p)) = crate::v2::profile::chain_profile(c, tc.round) {
+         let com = crate::v2::profile::timeout_committee(c, spec, p, tc.round)?;
+         let ctx = TcContext {
+             masternodes: &com.facts.masternodes,
+@@ -127,8 +126,7 @@ fn verify_qc<S: Scheme, C: Chain>(m: &Bft<S>, c: &C, qc: &QuorumCert) -> Result<
+         .ok_or(Error::NoV2Config(info.round))?;
+     // lab only: a chain with a profile row checks the QC by the profile, then the same gap and block rules
+     #[cfg(feature = "pq-profiles-lab")]
+-    if let Some(spec) = c.pq_profile() {
+-        let p = spec.pq_profile().ok_or(Error::NoV2)?;
++    if let Some((spec, p)) = crate::v2::profile::chain_profile(c, info.round) {
+         crate::v2::profile::verify_qc(spec, p, qc, &epoch.masternodes, row.cert_threshold)?;
+         if epoch.gap != qc.gap_number {
+             return Err(Error::GapMismatch {
+diff --git a/crates/xone-consensus/src/verify/header.rs b/crates/xone-consensus/src/verify/header.rs
+index 755cd9e..e4bfaed 100644
+--- a/crates/xone-consensus/src/verify/header.rs
++++ b/crates/xone-consensus/src/verify/header.rs
+@@ -371,11 +371,14 @@ impl<'a> HeaderVerifier<'a> {
+             // (a 65-byte classical seal is refused); a chain without a row never reaches this arm
+             #[cfg(feature = "pq-profiles-lab")]
+             n if self.spec.pq_profile().is_some() => {
+-                if !self
++                // a round before the row's start keeps the classical seal, and only that
++                let round = h.extra_fields_v2()?.round;
++                let want = self
+                     .spec
+                     .pq_profile()
+-                    .is_some_and(|p| n == v2::profile::item_len(p))
+-                {
++                    .filter(|p| p.active_at(round))
++                    .map_or(65, v2::profile::item_len);
++                if n != want {
+                     return Err(HeaderError::ValidatorSignatureLength(n));
+                 }
+             }
+@@ -655,8 +658,13 @@ impl<'a> HeaderVerifier<'a> {
+         }
+         // lab only: a chain with a signature profile row recovers the proposer by the profile
+         #[cfg(feature = "pq-profiles-lab")]
+-        if let Some(p) = self.spec.pq_profile() {
+-            let extra = h.extra_fields_v2()?;
++        if let Some((p, extra)) = self
++            .spec
++            .pq_profile()
++            .map(|p| h.extra_fields_v2().map(|x| (p, x)))
++            .transpose()?
++            .filter(|(p, x)| p.active_at(x.round))
++        {
+             return v2::profile::seal_signer(self.spec, p, h, &extra, ctx.parent_epoch_switch)
+                 .map_err(|e| match e {
+                     v2::Error::SignatureHighS => HeaderError::ValidatorSignatureHighS,
+@@ -771,7 +779,7 @@ impl<'a> HeaderVerifier<'a> {
+         // lab only: on a chain with a signature profile row the QC is checked by the profile; a chain
+         // without one keeps today's check
+         #[cfg(feature = "pq-profiles-lab")]
+-        let checked = match self.spec.pq_profile() {
++        let checked = match self.spec.pq_profile().filter(|p| p.active_at(info.round)) {
+             Some(p) => v2::profile::verify_qc(self.spec, p, qc, &masternodes, threshold),
+             None => cert::verify_qc(qc, &masternodes, threshold),
+         };
 diff --git a/crates/xone-consensus/tests/pq_profile_sign.rs b/crates/xone-consensus/tests/pq_profile_sign.rs
-index 4616291..afc9d3a 100644
+index 4616291..66d3e1e 100644
 --- a/crates/xone-consensus/tests/pq_profile_sign.rs
 +++ b/crates/xone-consensus/tests/pq_profile_sign.rs
 @@ -49,12 +49,13 @@ use xone_primitives::{
@@ -254,8 +581,68 @@ index 4616291..afc9d3a 100644
      }
  }
  
+@@ -217,6 +223,7 @@ fn net_at(pair: PqPair, n: usize, form: TimeoutForm, origin: u64) -> Net {
+         keyset_hash: PqProfile::compute_keyset_hash(&keys),
+         keys,
+         next_keysets: Vec::new(),
++        active_from_round: None,
+     };
+     let mut spec = Network::Net2040.spec();
+     spec.pq_profile = Some(profile);
+@@ -1383,6 +1390,7 @@ fn rotation_net_with(n: usize, form: TimeoutForm, committee: SwitchCommittee) ->
+         keyset_version: 1,
+         keyset_hash: PqProfile::compute_keyset_hash(&old),
+         keys: old,
++        active_from_round: None,
+         next_keysets: vec![xone_chainspec::PqKeyset {
+             keyset_version: 2,
+             from_epoch,
+@@ -1695,3 +1703,43 @@ fn an_empty_log_file_of_a_signed_key_is_refused() {
+     .unwrap();
+     assert_eq!(hits.load(Ordering::Relaxed), 1);
+ }
++
++/// A row that starts at a later round: classical 65-byte votes and timeouts before it, profile items
++/// from it on, never the other form, and a restart on either side of the start keeps signing.
++#[test]
++fn a_later_start_signs_classically_before_it_and_hybrid_from_it() {
++    let pair = PqPair::EcdsaLeanXmss;
++    let mut net = net(pair, 1, TimeoutForm::RoundOnly);
++    Arc::get_mut(&mut net.spec)
++        .unwrap()
++        .pq_profile
++        .as_mut()
++        .unwrap()
++        .active_from_round = Some(ORIGIN);
++    let node = Node::new(pair, 0);
++    let mut u = node.unit(&net, ORIGIN - 3).unwrap();
++    let v = vote(&mut u, ORIGIN - 2).unwrap();
++    assert_eq!(v.bytes.len(), 65);
++    let got = xone_primitives::ecrecover(&vote_digest(&info(ORIGIN - 2), GAP), &v.bytes).unwrap();
++    assert_eq!(got, net.who[0]);
++    // a restart before the start: rounds are signed and the leaf log is empty, which is right
++    drop(u);
++    let mut u = node.unit(&net, ORIGIN - 2).unwrap();
++    assert_eq!(timeout(&mut u, ORIGIN - 1, GAP).unwrap().bytes.len(), 65);
++    assert_eq!(node.log.lines(), 1, "the header line only");
++    let v = vote(&mut u, ORIGIN).unwrap();
++    assert_eq!(v.bytes.len(), item_len(&net));
++    assert_eq!(recover_vote(&net, ORIGIN, &v.bytes), Ok(net.who[0]));
++    // from the start on, a call without a typed action never gives a classical signature
++    let i = info(ORIGIN + 1);
++    assert!(matches!(
++        u.sign(SafetyIntent::vote(ORIGIN + 1, vote_digest(&i, GAP), 0, true)),
++        Err(UnitError::Profile(ProfileSignError::NoTypedAction))
++    ));
++    drop(u);
++    let mut u = node.unit(&net, ORIGIN).unwrap();
++    assert_eq!(vote(&mut u, ORIGIN + 1).unwrap().bytes.len(), item_len(&net));
++    // the log lost after the start is still refused
++    let lost = Node { log: MemLog::default(), safety: node.safety.backup(), i: 0, pair };
++    assert!(lost.unit(&net, ORIGIN + 1).is_err());
++}
 diff --git a/crates/xone-consensus/tests/pq_profile_verify.rs b/crates/xone-consensus/tests/pq_profile_verify.rs
-index 22f41bf..9d17e26 100644
+index 22f41bf..36579f3 100644
 --- a/crates/xone-consensus/tests/pq_profile_verify.rs
 +++ b/crates/xone-consensus/tests/pq_profile_verify.rs
 @@ -81,6 +81,11 @@ fn build(pair: PqPair, n: usize) -> Net {
@@ -270,7 +657,15 @@ index 22f41bf..9d17e26 100644
          };
          let address = address_of(&k);
          keys.push(PqKeyRow {
-@@ -905,6 +910,11 @@ fn build_for_header(pair: PqPair, origin: u64, last: u64, n: usize) -> Net {
+@@ -109,6 +114,7 @@ fn build(pair: PqPair, n: usize) -> Net {
+         keyset_hash: PqProfile::compute_keyset_hash(&keys),
+         keys,
+         next_keysets: Vec::new(),
++        active_from_round: None,
+     };
+     let mut spec = Network::Net2040.spec();
+     spec.pq_profile = Some(profile.clone());
+@@ -905,6 +911,11 @@ fn build_for_header(pair: PqPair, origin: u64, last: u64, n: usize) -> Net {
              PqPair::EcdsaMlDsa65 => Box::new(MlDsaKey::from_seed(&seed)),
              PqPair::EcdsaFalcon512 => Box::new(FalconKey::from_seed(&seed)),
              PqPair::EcdsaFalcon1024 => Box::new(Falcon1024Key::from_seed(&seed)),
@@ -282,7 +677,73 @@ index 22f41bf..9d17e26 100644
          };
          let address = address_of(&k);
          keys.push(PqKeyRow {
-@@ -1434,6 +1444,7 @@ fn verify_time_by_committee_size() {
+@@ -933,6 +944,7 @@ fn build_for_header(pair: PqPair, origin: u64, last: u64, n: usize) -> Net {
+         keyset_hash: PqProfile::compute_keyset_hash(&keys),
+         keys,
+         next_keysets: Vec::new(),
++        active_from_round: None,
+     };
+     Net {
+         spec: Network::Net2040.spec(),
+@@ -967,6 +979,11 @@ impl HeaderCase {
+     /// The header with the QC voted by `voters` and the seal of the round's leader. `profile_items`
+     /// false makes both classical (65 bytes each).
+     fn make(&self, voters: usize, profile_items: bool) -> Header {
++        self.make_mixed(voters, profile_items, profile_items)
++    }
++
++    /// As [`Self::make`], with the form of the QC and of the seal chosen apart.
++    fn make_mixed(&self, voters: usize, qc_items: bool, seal_items: bool) -> Header {
+         let net = &self.net;
+         let spec = &net.spec;
+         let mut extra = self.header.extra_fields_v2().unwrap();
+@@ -984,7 +1001,7 @@ impl HeaderCase {
+         let digest = cert::qc_digest(qc);
+         qc.signatures = (0..voters)
+             .map(|i| {
+-                if profile_items {
++                if qc_items {
+                     item_under(
+                         net,
+                         &net.profile,
+@@ -1003,7 +1020,7 @@ impl HeaderCase {
+         out.extra_data = extra.encode_extra().into();
+         out.coinbase = leader;
+         let hash = spec.v2_sig_hash(&out);
+-        out.validator = if profile_items {
++        out.validator = if seal_items {
+             // the seal's epoch number and gap as the verifier derives them
+             let x = &spec.xdpos;
+             let v2 = x.v2.as_ref().unwrap();
+@@ -1103,6 +1120,27 @@ fn header_qc_and_seal_verify_by_the_profile() {
+     }
+ }
+ 
++/// A row that starts at a later round: a header takes the form of its own round for the seal and of
++/// the QC's round for the QC, so the first profile block carries a classical QC. No other mix passes.
++#[test]
++fn a_later_start_changes_the_form_at_its_round_only() {
++    let c = header_case(PqPair::EcdsaLeanXmss, 4);
++    let round = c.header.extra_fields_v2().unwrap().round;
++    // (start round, form of the QC, form of the seal) that must pass; true is the profile
++    for (from, want) in [
++        (round + 1, (false, false)),
++        (round, (false, true)),
++        (c.qc_round, (true, true)),
++    ] {
++        let mut spec = c.net.spec.clone();
++        spec.pq_profile.as_mut().unwrap().active_from_round = Some(from);
++        for form in [(false, false), (false, true), (true, false), (true, true)] {
++            let got = c.verify(&spec, &c.make_mixed(4, form.0, form.1));
++            assert_eq!(got.is_ok(), form == want, "from {from} {form:?}: {got:?}");
++        }
++    }
++}
++
+ /// With the feature on and no profile row, the corpus headers and the classical certificate verify
+ /// as they do without the feature.
+ #[test]
+@@ -1434,6 +1472,7 @@ fn verify_time_by_committee_size() {
              PqPair::EcdsaMlDsa65 => "mldsa65",
              PqPair::EcdsaFalcon512 => "falcon512",
              PqPair::EcdsaFalcon1024 => "falcon1024",
@@ -290,6 +751,19 @@ index 22f41bf..9d17e26 100644
          };
          let n = *n;
          let who = &net.who[..n];
+diff --git a/crates/xone-evm/src/fees.rs b/crates/xone-evm/src/fees.rs
+index 5f44dec..fd1e7ac 100644
+--- a/crates/xone-evm/src/fees.rs
++++ b/crates/xone-evm/src/fees.rs
+@@ -59,7 +59,7 @@ pub fn block_author(spec: &ChainSpec, h: &Header) -> Result<Address, SealError>
+         // the round, epoch and gap; header verification recovers it (`v2::profile::seal_signer`)
+         // and refuses a header whose coinbase is not that signer, so the coinbase is the author
+         #[cfg(feature = "pq-profiles-lab")]
+-        if spec.pq_profile().is_some() {
++        if spec.pq_profile().is_some() && h.validator.len() != 65 {
+             return Ok(h.coinbase);
+         }
+         spec.v2_signer(h)
 diff --git a/crates/xone-node/src/services/mod.rs b/crates/xone-node/src/services/mod.rs
 index 3905af1..34216a2 100644
 --- a/crates/xone-node/src/services/mod.rs
@@ -305,6 +779,27 @@ index 3905af1..34216a2 100644
      #[cfg(feature = "pq-devnet")]
      if let Some((item, signers, from)) = pq_limits_plan(spec)? {
          xone_primitives::pq_limits::activate_with(item, signers);
+diff --git a/crates/xone-node/src/services/producer.rs b/crates/xone-node/src/services/producer.rs
+index 30580cb..98e0e93 100644
+--- a/crates/xone-node/src/services/producer.rs
++++ b/crates/xone-node/src/services/producer.rs
+@@ -3304,7 +3304,7 @@ impl Worker {
+             }
+             // lab only: under a signature profile the seal is a hybrid item for the epoch's gap
+             #[cfg(feature = "pq-profiles-lab")]
+-            if self.unit.has_profile() {
++            if self.unit.profile_active(round) {
+                 let extra = h.extra_fields_v2().map_err(|e| e.to_string())?;
+                 let parent_switch = self
+                     .core
+@@ -6064,6 +6064,7 @@ mod late_epoch_gap_tests {
+             keyset_hash: PqProfile::compute_keyset_hash(&keys),
+             keys,
+             next_keysets: Vec::new(),
++            active_from_round: None,
+         });
+         hist.gaps.insert(
+             NEW_GAP,
 diff --git a/crates/xone-pq-profile/Cargo.toml b/crates/xone-pq-profile/Cargo.toml
 index 6ff3385..c9b97be 100644
 --- a/crates/xone-pq-profile/Cargo.toml
@@ -389,10 +884,113 @@ index da843a5..429018c 100644
  /// generation from a stored seed, and the signing nonce from fresh system randomness.
  struct ShakeRng(SHAKE256);
 diff --git a/crates/xone-pq-profile/src/leaflog.rs b/crates/xone-pq-profile/src/leaflog.rs
-index dbb5a9a..d0511af 100644
+index dbb5a9a..7f3135b 100644
 --- a/crates/xone-pq-profile/src/leaflog.rs
 +++ b/crates/xone-pq-profile/src/leaflog.rs
-@@ -172,6 +172,7 @@ fn pair_tag(p: PqPair) -> &'static str {
+@@ -24,8 +24,9 @@ use crate::keys::{PqSigningKey, SignError};
+ use crate::msg::{trailer_ok, Intent, Kind, LeafError, LeafRule, Msg36};
+ use crate::pair::PqPair;
+ use alloy_primitives::{hex, keccak256, B256};
++use std::collections::HashMap;
+ use std::fs::{File, OpenOptions};
+-use std::io::{Read, Write};
++use std::io::{Read, Seek, SeekFrom, Write};
+ use std::path::{Path, PathBuf};
+ 
+ #[cfg(test)]
+@@ -74,8 +75,26 @@ pub trait LogStore {
+     fn sync_dir(&mut self) -> std::io::Result<()> {
+         Ok(())
+     }
++    /// Whether the log still is what the handle wrote: `len` bytes that end with `tail`. The default
++    /// reads the whole log; a file reads its length and its end only.
++    fn still(&self, len: u64, tail: &[u8]) -> std::io::Result<bool> {
++        let now = self.load()?.unwrap_or_default();
++        Ok(u64::try_from(now.len()).is_ok_and(|n| n == len) && now.ends_with(tail))
++    }
++    /// Replace the whole log by `bytes`, durably and in one step: a crash leaves the old log or the new
++    /// one. `Ok(false)`: the store cannot, and nothing changed.
++    fn replace(&mut self, _bytes: &[u8]) -> std::io::Result<bool> {
++        Ok(false)
++    }
+ }
+ 
++/// Bytes of the end of the log an append compares.
++const TAIL: usize = 4096;
++/// A log above this size drops the signature bytes of old rounds ([`LeafLog::compact`]).
++const COMPACT_ABOVE: u64 = 32 << 20;
++/// Rounds below the last one whose signature bytes a compaction keeps.
++const KEEP_ROUNDS: u64 = 200;
++
+ /// The log as a file under an exclusive lock for the life of the handle. A loaded log that is
+ /// empty (a new file, or a file left empty before its directory entry was synced) has that
+ /// directory synced by [`LogStore::sync_dir`] before the handle is returned.
+@@ -125,6 +144,36 @@ impl LogStore for FileStore {
+         let dir = self.path.parent().filter(|d| !d.as_os_str().is_empty());
+         File::open(dir.unwrap_or(Path::new(".")))?.sync_all()
+     }
++
++    fn still(&self, len: u64, tail: &[u8]) -> std::io::Result<bool> {
++        // by path, not by handle: a file renamed over this one is another writer too
++        let mut f = File::open(&self.path)?;
++        if f.metadata()?.len() != len {
++            return Ok(false);
++        }
++        f.seek(SeekFrom::Start(len.saturating_sub(tail.len() as u64)))?;
++        let mut end = Vec::with_capacity(tail.len());
++        f.read_to_end(&mut end)?;
++        Ok(end == tail)
++    }
++
++    fn replace(&mut self, bytes: &[u8]) -> std::io::Result<bool> {
++        let tmp = self.path.with_extension("log.new");
++        let _ = std::fs::remove_file(&tmp);
++        let mut file = OpenOptions::new()
++            .create_new(true)
++            .read(true)
++            .append(true)
++            .open(&tmp)?;
++        // the new file is locked before it has the log's name, so no second process gets in between
++        file.try_lock().map_err(std::io::Error::other)?;
++        file.write_all(bytes)?;
++        file.sync_all()?;
++        std::fs::rename(&tmp, &self.path)?;
++        self.file = file;
++        self.sync_dir()?;
++        Ok(true)
++    }
+ }
+ 
+ /// The highest round of a verified vote or timeout certificate on the synced chain. Only a
+@@ -138,7 +187,8 @@ struct Record {
+     round: u64,
+     msg: Msg36,
+     sig: Option<Vec<u8>>,
+-    /// No signature was written for it by a handle that is gone, or its write failed.
++    /// No signature was written for it by a handle that is gone, its write failed, or a compaction
++    /// dropped its bytes: nothing is signed at the leaf again.
+     burned: bool,
+ }
+ 
+@@ -148,9 +198,15 @@ pub struct LeafLog<L: LogStore = FileStore> {
+     pk: Vec<u8>,
+     range: (u32, u32),
+     store: L,
+-    /// The log as this handle wrote or read it; a different log on disk means another writer.
+-    seen: Vec<u8>,
++    /// Length and end of the log as this handle wrote or read it; a different log on disk means
++    /// another writer.
++    len: u64,
++    tail: Vec<u8>,
++    /// The next size at which the log is compacted.
++    compact_at: u64,
+     recs: Vec<Record>,
++    /// Slot to its index in `recs`.
++    by_slot: HashMap<u32, usize>,
+     floor: Option<u64>,
+     imported_ranges: Vec<LeafRange>,
+     exported: bool,
+@@ -172,6 +228,7 @@ fn pair_tag(p: PqPair) -> &'static str {
          PqPair::EcdsaMlDsa65 => "ecdsa-mldsa65",
          PqPair::EcdsaFalcon512 => "ecdsa-falcon512",
          PqPair::EcdsaFalcon1024 => "ecdsa-falcon1024",
@@ -400,6 +998,305 @@ index dbb5a9a..d0511af 100644
      }
  }
  
+@@ -372,8 +429,11 @@ impl<L: LogStore> LeafLog<L> {
+             pk,
+             range,
+             store,
+-            seen,
++            len: seen.len() as u64,
++            tail: seen[seen.len().saturating_sub(TAIL)..].to_vec(),
++            compact_at: COMPACT_ABOVE,
+             recs: Vec::new(),
++            by_slot: HashMap::new(),
+             floor: None,
+             imported_ranges: Vec::new(),
+             exported: false,
+@@ -381,14 +441,12 @@ impl<L: LogStore> LeafLog<L> {
+         // An empty log is a fresh history: a new file, or a file left empty when a create died
+         // before its directory sync. The directory entry is synced here. A key the safety record
+         // has already signed with is refused by the signer; this file does not read that record.
+-        if log.seen.is_empty() {
++        if seen.is_empty() {
+             log.append(&want)?;
+             log.store.sync_dir().map_err(|_| Refusal::Corrupt)?;
+             return Ok(log);
+         }
+-        let text = std::str::from_utf8(&log.seen)
+-            .map_err(|_| Refusal::Corrupt)?
+-            .to_owned();
++        let text = std::str::from_utf8(&seen).map_err(|_| Refusal::Corrupt)?;
+         if !text.ends_with('\n') {
+             return Err(Refusal::Corrupt);
+         }
+@@ -400,6 +458,7 @@ impl<L: LogStore> LeafLog<L> {
+         for r in &mut log.recs {
+             r.burned = r.sig.is_none();
+         }
++        log.compact()?;
+         Ok(log)
+     }
+ 
+@@ -475,25 +534,19 @@ impl<L: LogStore> LeafLog<L> {
+                 if slot == 0
+                     || !mapped
+                     || !(self.range.0..=self.range.1).contains(&slot)
+-                    || self.recs.iter().any(|r| r.slot == slot)
++                    || self.by_slot.contains_key(&slot)
+                 {
+                     return Err(Refusal::Corrupt);
+                 }
+-                self.recs.push(Record {
+-                    slot,
+-                    round,
+-                    msg,
+-                    sig: None,
+-                    burned: false,
+-                });
++                self.push(slot, round, msg);
+             }
+             ["S", slot, sig] => {
+                 let slot: u32 = slot.parse().map_err(|_| Refusal::Corrupt)?;
+                 let sig = hex::decode(sig).map_err(|_| Refusal::Corrupt)?;
+                 let r = self
+-                    .recs
+-                    .iter_mut()
+-                    .find(|r| r.slot == slot)
++                    .by_slot
++                    .get(&slot)
++                    .and_then(|i| self.recs.get_mut(*i))
+                     .ok_or(Refusal::Corrupt)?;
+                 // One signature per record; it must verify for the recorded message and, for a
+                 // stateful pair, carry the recorded leaf.
+@@ -509,19 +562,84 @@ impl<L: LogStore> LeafLog<L> {
+         Ok(())
+     }
+ 
++    fn push(&mut self, slot: u32, round: u64, msg: Msg36) {
++        self.by_slot.insert(slot, self.recs.len());
++        self.recs.push(Record {
++            slot,
++            round,
++            msg,
++            sig: None,
++            burned: false,
++        });
++    }
++
++    fn rec_mut(&mut self, slot: u32) -> Option<&mut Record> {
++        self.by_slot.get(&slot).and_then(|i| self.recs.get_mut(*i))
++    }
++
++    fn unchanged(&self) -> Result<(), Refusal> {
++        match self.store.still(self.len, &self.tail) {
++            Ok(true) => Ok(()),
++            Ok(false) => Err(Refusal::Fenced),
++            Err(_) => Err(Refusal::Corrupt),
++        }
++    }
++
++    /// Drops the signature bytes of rounds more than [`KEEP_ROUNDS`] below the last one once the log is
++    /// above its size limit. Every `R` line stays, so no leaf can be spent twice: a dropped record is a
++    /// record with no signature, which is burned.
++    fn compact(&mut self) -> Result<(), Refusal> {
++        if self.len <= self.compact_at {
++            return Ok(());
++        }
++        self.unchanged()?;
++        let keep = self.last_round().unwrap_or(0).saturating_sub(KEEP_ROUNDS);
++        let mut out = header(self.pair, &self.pk, self.range);
++        if let Some(h) = self.floor {
++            out.push_str(&format!("F {h}\n"));
++        }
++        // the interchange lines are leaf-use history too; `E` goes last, an `I` line clears it
++        for r in &self.imported_ranges {
++            out.push_str(&format!("I {} {}\n", r.first, r.last));
++        }
++        if self.exported {
++            out.push_str("E\n");
++        }
++        for r in &self.recs {
++            out.push_str(&format!("R {} {} {}\n", r.slot, r.round, hex::encode(r.msg)));
++            if let Some(sig) = r.sig.as_ref().filter(|_| r.round >= keep) {
++                out.push_str(&format!("S {} {}\n", r.slot, hex::encode(sig)));
++            }
++        }
++        if self
++            .store
++            .replace(out.as_bytes())
++            .map_err(|_| Refusal::Corrupt)?
++        {
++            for r in self.recs.iter_mut().filter(|r| r.round < keep) {
++                r.sig = None;
++                r.burned = true;
++            }
++            self.len = out.len() as u64;
++            self.tail = out.as_bytes()[out.len().saturating_sub(TAIL)..].to_vec();
++        }
++        // the lines that stay grow too: the next run is one limit further on
++        self.compact_at = self.len.saturating_add(COMPACT_ABOVE);
++        Ok(())
++    }
++
+     /// Appends one line and syncs it. A log that is not what this handle last saw means another
+-    /// writer: `Fenced`. ponytail: the whole log is reloaded and compared on every append, linear
+-    /// in the log size; a length-and-tail check is the upgrade if a long run makes it matter.
++    /// writer: `Fenced`.
+     fn append(&mut self, line: &str) -> Result<(), Refusal> {
+-        let now = load_all(&self.store)?;
+-        if now != self.seen {
+-            return Err(Refusal::Fenced);
+-        }
++        self.unchanged()?;
+         self.store
+             .append(line.as_bytes())
+             .map_err(|_| Refusal::Corrupt)?;
+         self.store.sync().map_err(|_| Refusal::Corrupt)?;
+-        self.seen.extend_from_slice(line.as_bytes());
++        self.len = self.len.saturating_add(line.len() as u64);
++        self.tail.extend_from_slice(line.as_bytes());
++        let cut = self.tail.len().saturating_sub(TAIL);
++        self.tail.drain(..cut);
+         Ok(())
+     }
+ 
+@@ -606,19 +724,13 @@ impl<L: LogStore> LeafLog<L> {
+             return Err(Refusal::LeafImported);
+         }
+         let m = i.msg36();
+-        match self.recs.iter().find(|r| r.slot == slot) {
++        match self.by_slot.get(&slot).and_then(|i| self.recs.get(*i)) {
+             Some(r) if r.msg != m => return Err(Refusal::LeafUsedForOtherMessage),
+             Some(r) if r.burned => return Err(Refusal::Burned),
+             Some(_) => {}
+             None => {
+                 self.append(&format!("R {slot} {} {}\n", i.round, hex::encode(m)))?;
+-                self.recs.push(Record {
+-                    slot,
+-                    round: i.round,
+-                    msg: m,
+-                    sig: None,
+-                    burned: false,
+-                });
++                self.push(slot, i.round, m);
+             }
+         }
+         Ok(slot)
+@@ -635,16 +747,12 @@ impl<L: LogStore> LeafLog<L> {
+             return Err(Refusal::KeyRange);
+         }
+         let slot = self.reserve(i)?;
+-        let stored = self
+-            .recs
+-            .iter()
+-            .find(|r| r.slot == slot)
+-            .and_then(|r| r.sig.clone());
++        let stored = self.rec_mut(slot).and_then(|r| r.sig.clone());
+         if let Some(sig) = stored {
+             return Ok(sig);
+         }
+         let burn = |s: &mut Self| {
+-            if let Some(r) = s.recs.iter_mut().find(|r| r.slot == slot) {
++            if let Some(r) = s.rec_mut(slot) {
+                 r.burned = true;
+             }
+         };
+@@ -660,9 +768,11 @@ impl<L: LogStore> LeafLog<L> {
+             burn(self);
+             return Err(e);
+         }
+-        if let Some(r) = self.recs.iter_mut().find(|r| r.slot == slot) {
++        if let Some(r) = self.rec_mut(slot) {
+             r.sig = Some(sig.clone());
+         }
++        // the signature is durable; a failed compaction refuses the next append, not this message
++        let _ = self.compact();
+         Ok(sig)
+     }
+ 
+diff --git a/crates/xone-pq-profile/src/leaflog/tests.rs b/crates/xone-pq-profile/src/leaflog/tests.rs
+index 795681c..d4acf41 100644
+--- a/crates/xone-pq-profile/src/leaflog/tests.rs
++++ b/crates/xone-pq-profile/src/leaflog/tests.rs
+@@ -876,3 +876,79 @@ fn eip8559_export_import_enforces_monotonic_refusal_and_exported_halt() {
+         .expect("import empty");
+     assert_eq!(log2.reserve(&i1), Err(Refusal::LeafImported));
+ }
++
++/// A compaction drops old signature bytes only: the file shrinks, every used slot stays used in the
++/// handle and after a restart, recent bytes are still handed back, and the lock and the check for
++/// another writer move to the new file.
++#[test]
++fn compaction_keeps_every_used_slot() {
++    let dir = scratch();
++    let path = dir.path().join("pq-leaf.log");
++    let k = MlDsaKey::from_seed(&[0x61; 32]);
++    let pair = PqPair::EcdsaMlDsa65;
++    let last = R0 + 260;
++    let mut s = LeafLog::open(&path, &k, pair, RULE).expect("open");
++    for round in R0..last {
++        s.sign(&k, &intent(Kind::Vote, round)).expect("sign");
++    }
++    let before = std::fs::metadata(&path).expect("meta").len();
++    s.compact_at = 1;
++    let newest = s.sign(&k, &intent(Kind::Vote, last)).expect("sign");
++    let after = std::fs::metadata(&path).expect("meta").len();
++    assert!(after < before, "{after} < {before}");
++    assert_eq!(LeafLog::open(&path, &k, pair, RULE).err(), Some(Refusal::Fenced));
++    let check = |s: &mut LeafLog| {
++        assert_eq!(s.records(), 261);
++        let old = intent(Kind::Vote, R0 + 5);
++        assert_eq!(s.sign(&k, &old), Err(Refusal::Burned));
++        assert_eq!(s.sign(&k, &other(&old)), Err(Refusal::LeafUsedForOtherMessage));
++        assert_eq!(s.sign(&k, &intent(Kind::Vote, last)), Ok(newest.clone()));
++    };
++    check(&mut s);
++    s.sign(&k, &intent(Kind::Seal, last)).expect("signs after a compaction");
++    drop(s);
++    let mut s = LeafLog::open(&path, &k, pair, RULE).expect("reopen");
++    assert_eq!(s.records(), 262);
++    assert_eq!(
++        s.sign(&k, &intent(Kind::Vote, R0 + 5)),
++        Err(Refusal::Burned)
++    );
++    // a log swapped under the handle, even for an older copy of itself, is refused
++    std::fs::write(&path, b"H").expect("write");
++    assert_eq!(
++        s.sign(&k, &intent(Kind::Vote, last + 1)),
++        Err(Refusal::Fenced)
++    );
++}
++
++/// Imported ranges, the exported mark and the restore floor survive a compaction and a reopen.
++#[test]
++fn compaction_keeps_interchange_history() {
++    let dir = scratch();
++    let path = dir.path().join("pq-leaf.log");
++    let k = MlDsaKey::from_seed(&[0x62; 32]);
++    let pair = PqPair::EcdsaMlDsa65;
++    let root = alloy_primitives::B256::repeat_byte(0x55);
++    let mut s = LeafLog::open(&path, &k, pair, RULE).expect("open");
++    let used = s.reserve(&intent(Kind::Vote, R0 + 1)).expect("reserve");
++    let far = s.slot(&intent(Kind::Vote, R0 + 50)).expect("slot");
++    let doc = crate::interchange::Interchange::single_key(
++        root,
++        k.public_key(),
++        &[crate::interchange::LeafRange::single(far)],
++    );
++    s.import_interchange(&doc, root).expect("import");
++    s.compact_at = 1;
++    s.sign(&k, &intent(Kind::Vote, R0 + 2)).expect("sign and compact");
++    drop(s);
++    let mut s = LeafLog::open(&path, &k, pair, RULE).expect("reopen");
++    assert_eq!(s.reserve(&intent(Kind::Vote, R0 + 50)), Err(Refusal::LeafImported));
++    assert_eq!(s.reserve(&intent(Kind::Vote, R0 + 1)), Err(Refusal::Burned));
++    assert!(used < far);
++    s.export_interchange(root, true).expect("export");
++    s.compact_at = 1;
++    s.compact().expect("compact");
++    drop(s);
++    let mut s = LeafLog::open(&path, &k, pair, RULE).expect("reopen exported");
++    assert_eq!(s.reserve(&intent(Kind::Vote, R0 + 60)), Err(Refusal::Exported));
++}
 diff --git a/crates/xone-pq-profile/src/pair.rs b/crates/xone-pq-profile/src/pair.rs
 index ce18327..09b0c8b 100644
 --- a/crates/xone-pq-profile/src/pair.rs

@@ -16,21 +16,17 @@ You run a full node that checks every block, including every hash-based signatur
 curl -s -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":["0x385",false]}' https://xones-mac-mini.tail9b1caf.ts.net:8443/20252
 ```
 
-**Syncing a node needs access.** The bootnodes are on a private Tailscale network:
-
-1. Install [Tailscale](https://tailscale.com/download) and sign in with your own account.
-2. Open an issue in this repository named `Access: <your name>` and say how the owner can reach you privately. The owner sends you a **share link** for the host `100.76.192.104`. Never post a share link in an issue.
-3. Accept the link, then check that the RPC answers:
+**Syncing a node needs no access either.** The p2p port is public through a small TLS tunnel. Keep this running while your node runs (Python 3.8 or later, nothing to install):
 
 ```sh
-curl -s -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' http://100.76.192.104:35305
+python3 networks/p2p-tunnel.py
 ```
 
-If the shared host shows another IP in your Tailscale app, use that IP in place of `100.76.192.104` in the commands below.
+It listens on `127.0.0.1` ports 35205 (20252), 37205 (20258) and 36205 (20260), which are the addresses in the `bootnodes.txt` files. You do not need Tailscale, an account or an open port on your side. `join.sh` starts it for you.
 
 ## Quick way
 
-After step 1, from your clone of this repository (needs git, curl, jq, clang and [rustup](https://rustup.rs); the first build takes about 5 to 10 minutes):
+From your clone of this repository (needs git, curl, jq, python3, clang and [rustup](https://rustup.rs); the first build takes about 5 to 10 minutes):
 
 ```sh
 networks/join.sh start     # builds, then starts all three; or name one: start 20258
@@ -52,7 +48,7 @@ cargo build --locked --release -p xone --features pq-profiles-lab
 cargo test --locked --release -p xone-pq-profile --test slhdsa128s
 ```
 
-The patch is needed for all three networks. It makes the `pq-profiles-lab` feature compile in the public tree, and adds the `ecdsa+slhdsa128s` pair for 20258. A build without the feature refuses these genesis files.
+The patch is needed for all three networks, and it changed on 30 December 2026: an older build does not know `activeFromRound`, so rebuild. It adds the later start of the hash-based signatures, makes the `pq-profiles-lab` feature compile in the public tree, and adds the `ecdsa+slhdsa128s` pair for 20258. A build without the feature refuses these genesis files.
 
 ## 3. Run
 
@@ -75,7 +71,7 @@ Block 0 must be equal to `genesis-hash.txt`, and a recent block must have the sa
 b() { curl -s -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBlockByNumber\",\"params\":[\"$2\",false]}" $1 | jq -r '.result.hash'; }
 ME=http://127.0.0.1:$((8000 + ID % 1000)); RPC=$(cat $NET/rpc.txt)
 b $ME 0x0; cat $NET/genesis-hash.txt
-b $ME 0x385; b $RPC 0x385       # block 901, the first with hash-based signatures from the parent
+b $ME 0x385; b $RPC 0x385       # block 901, the first V2 block (still ECDSA)
 ```
 
 For test funds, see "Test funds" in [`README.md`](README.md).
