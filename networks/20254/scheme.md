@@ -65,20 +65,10 @@ Other fields of the profile row: `timeoutForm` = `roundOnly`, `switchCommittee` 
 
 ## Transactions: type `0x06` with a leanSPHINCS proof
 
-An account is a small contract that holds `keccak256(public key)` in storage slot 0. It approves a transaction only when a PROOF frame on the verifier `0x81a3` proves a leanSPHINCS signature of the transaction's signature hash. The patch has a tool for it, `crates/xone-pq-profile/examples/sphincs_frame_tx.rs`. In your xone-rs folder:
+An account is a small contract that holds `keccak256(public key)` in storage slot 0. It approves a transaction only when a PROOF frame on the verifier `0x81a3` proves a leanSPHINCS signature of the transaction's signature hash.
 
-```sh
-T="cargo run --locked --release -q -p xone-pq-profile --example sphincs_frame_tx --"
-$T new my.seed                        # makes a key; my.seed is secret
-$T deploy my.seed                     # creation code: send it from a funded ordinary account,
-                                      #   cast send --rpc-url http://127.0.0.1:8254 --private-key <key> --create <code>
-# send at least 2 txdc to the new contract address, then (nonce = eth_getTransactionCount of that address):
-$T pay my.seed 20254 <contract address> <nonce> <to> <wei>
-curl -s -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_sendRawTransaction","params":["<output>"]}' http://127.0.0.1:8254
-```
-
-Before 2026-12-30 08:18 UTC the chain refuses type `0x06`. These commands have not been run on a live chain yet.
+Before 2026-12-30 08:18 UTC the chain refuses type `0x06`.
 
 ## Reach
 
-The RPC and the p2p port are public. To join, follow [`../JOIN.md`](../JOIN.md).
+The RPC and the p2p port are public. What you need to join: [`../JOIN.md`](../JOIN.md).
