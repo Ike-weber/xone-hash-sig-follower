@@ -5,7 +5,7 @@
 **xOne instructions:** [`XONE.md`](XONE.md) (build, apply the signatures, sync, check, transact).
 **Task ID:** `XHS-1`
 **Assignee:** _to be set_
-**Status:** draft, 19 December 2026. The networks are not started yet (see "Phase A").
+**Status:** open, 30 December 2026. All four networks run, and anyone can join them: [`networks/JOIN.md`](networks/JOIN.md).
 
 ## What
 

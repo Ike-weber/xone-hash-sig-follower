@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Join the networks: builds the patched xOne once, starts one node per network, and compares it with the RPC.
-#   networks/join.sh start [id...]   build if needed, then start (default: 20252 20258 20260)
+#   networks/join.sh start [id...]   build if needed, then start (default: 20252 20254 20258 20260)
 #   networks/join.sh check [id...]   compare your node with the network
 #   networks/join.sh stop  [id...]   stop your nodes (the data stays; start continues from it)
 # Data, logs and the build go to $WORK (default ~/xone-join). RPC and p2p are public; p2p goes through p2p-tunnel.py, which start runs for you.
@@ -8,7 +8,7 @@ set -euo pipefail
 REV=3b0d83e5ee6e5549d37948f1e050d91688883c49
 here=$(cd "$(dirname "$0")" && pwd); WORK=${WORK:-$HOME/xone-join}; P=$here/../patches/xone-rs-3b0d83e5-hash-sig.patch
 SRC=$WORK/xone-rs-$(git hash-object "$P" | cut -c1-8); X=$SRC/target/release/xone   # one source folder per patch version
-cmd=${1:-}; [ $# -gt 0 ] && shift; ids=("$@"); [ $# -gt 0 ] || ids=(20252 20258 20260)
+cmd=${1:-}; [ $# -gt 0 ] && shift; ids=("$@"); [ $# -gt 0 ] || ids=(20252 20254 20258 20260)
 for t in git curl jq python3; do command -v $t >/dev/null || { echo "missing: $t"; exit 1; }; done
 rpc() { curl -s -m 10 -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$2\",\"params\":$3}" "$1"; }
 head_of() { local h; h=$(rpc "$1" eth_blockNumber '[]' | jq -r '.result // empty' 2>/dev/null) || true; [ -n "$h" ] && echo $((h)) || echo -1; }

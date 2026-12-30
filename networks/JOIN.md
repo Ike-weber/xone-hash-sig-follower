@@ -1,6 +1,6 @@
 # Join a network
 
-You run a full node that checks every block, including every hash-based signature, from block 0. Networks: `20252` (leanXMSS-144), `20258` (SLH-DSA-SHA2-128s), `20260` (leanXMSS-160).
+You run a full node that checks every block, including every hash-based signature, from block 0. Networks: `20252` (leanXMSS-144), `20254` (leanSPHINCS), `20258` (SLH-DSA-SHA2-128s), `20260` (leanXMSS-160).
 
 ## 1. Get access
 
@@ -9,6 +9,7 @@ You run a full node that checks every block, including every hash-based signatur
 | Network | Public RPC |
 |---|---|
 | 20252 | `https://xones-mac-mini.tail9b1caf.ts.net:8443/20252` |
+| 20254 | `https://xones-mac-mini.tail9b1caf.ts.net:8443/20254` |
 | 20258 | `https://xones-mac-mini.tail9b1caf.ts.net:8443/20258` |
 | 20260 | `https://xones-mac-mini.tail9b1caf.ts.net:8443/20260` |
 
@@ -22,14 +23,14 @@ curl -s -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method"
 python3 networks/p2p-tunnel.py
 ```
 
-It listens on `127.0.0.1` ports 35205 (20252), 37205 (20258) and 36205 (20260), which are the addresses in the `bootnodes.txt` files. You do not need Tailscale, an account or an open port on your side. `join.sh` starts it for you.
+It listens on `127.0.0.1` ports 35205 (20252), 39205 (20254), 37205 (20258) and 36205 (20260), which are the addresses in the `bootnodes.txt` files. You do not need Tailscale, an account or an open port on your side. `join.sh` starts it for you.
 
 ## Quick way
 
 From your clone of this repository (needs git, curl, jq, python3, clang and [rustup](https://rustup.rs); the first build takes about 5 to 10 minutes):
 
 ```sh
-networks/join.sh start     # builds, then starts all three; or name one: start 20258
+networks/join.sh start     # builds, then starts all four; or name one: start 20258
 networks/join.sh check     # your block, the network's block, and whether the hashes match
 networks/join.sh stop
 ```
@@ -45,15 +46,15 @@ git clone https://github.com/xOneSH/xone-rs && cd xone-rs
 git checkout 3b0d83e5ee6e5549d37948f1e050d91688883c49
 git apply ../xone-hash-sig-follower/patches/xone-rs-3b0d83e5-hash-sig.patch
 cargo build --locked --release -p xone --features pq-profiles-lab
-cargo test --locked --release -p xone-pq-profile --test slhdsa128s
+cargo test --locked --release -p xone-pq-profile --test slhdsa128s --test lean_sphincs
 ```
 
-The patch is needed for all three networks, and it changed on 30 December 2026: an older build does not know `activeFromRound`, so rebuild. It adds the later start of the hash-based signatures, makes the `pq-profiles-lab` feature compile in the public tree, and adds the `ecdsa+slhdsa128s` pair for 20258. A build without the feature refuses these genesis files.
+The patch is needed for all four networks, and it changed on 30 December 2026: an older build does not know `activeFromRound`, so rebuild. It adds the later start of the hash-based signatures, makes the `pq-profiles-lab` feature compile in the public tree, and adds the `ecdsa+slhdsa128s` pair for 20258 and the `ecdsa+leansphincs` pair for 20254. A build without the feature refuses these genesis files.
 
 ## 3. Run
 
 ```sh
-ID=20252    # or 20258, 20260
+ID=20252    # or 20254, 20258, 20260
 NET=../xone-hash-sig-follower/networks/$ID
 ./target/release/xone --override.genesis $NET/genesis.json --networkid $ID \
   --bootnodes "$(cat $NET/bootnodes.txt)" --datadir ./data-$ID --syncmode full \

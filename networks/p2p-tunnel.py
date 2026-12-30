@@ -5,7 +5,7 @@ Your node then uses the enode in networks/<id>/bootnodes.txt, whose address is 1
 handshake still checks the bootnode's key, so the tunnel cannot pretend to be it. Needs Python 3.8+, nothing else."""
 import asyncio, ssl, sys
 HOST, _, PORT = (sys.argv[1] if len(sys.argv) > 1 else "xones-mac-mini.tail9b1caf.ts.net:10000").partition(":")
-LOCAL = {20252: 35205, 20258: 37205, 20260: 36205}
+LOCAL = {20252: 35205, 20254: 39205, 20258: 37205, 20260: 36205}
 async def pipe(r, w):
     try:
         while True:
