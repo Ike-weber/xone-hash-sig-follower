@@ -1,3 +1,30 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index db92055..299334b 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -3154,6 +3154,14 @@ version = "1.5.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
+ 
++[[package]]
++name = "lean_sphincs"
++version = "0.1.0"
++source = "git+https://github.com/leanEthereum/leanVM?rev=c61a17c4349fc810cb3715cf6d7ae71a871da365#c61a17c4349fc810cb3715cf6d7ae71a871da365"
++dependencies = [
++ "keccak256 0.1.0 (git+https://github.com/leanEthereum/leanVM?rev=c61a17c4349fc810cb3715cf6d7ae71a871da365)",
++]
++
+ [[package]]
+ name = "lean_xmss"
+ version = "0.1.0"
+@@ -6609,6 +6617,7 @@ dependencies = [
+  "fips205",
+  "fn-dsa",
+  "getrandom 0.4.3",
++ "lean_sphincs",
+  "lean_xmss 0.1.0 (git+https://github.com/AnilChinchawaleXDC/leanVM?rev=0f4c99b4d19dfaec289f8710a3f31c48d5b82474)",
+  "lean_xmss 0.1.0 (git+https://github.com/leanEthereum/leanVM?rev=c61a17c4349fc810cb3715cf6d7ae71a871da365)",
+  "ml-dsa",
 diff --git a/bin/xone/src/cmd/mod.rs b/bin/xone/src/cmd/mod.rs
 index dcb4d9f..99bf481 100644
 --- a/bin/xone/src/cmd/mod.rs
@@ -23,7 +50,7 @@ index 0000000..7f654b5
 +    Err("not available in a build of the public source tree".into())
 +}
 diff --git a/bin/xone/src/cmd/pq_profile_keygen.rs b/bin/xone/src/cmd/pq_profile_keygen.rs
-index 2216c0e..2ecc078 100644
+index 2216c0e..cd27d76 100644
 --- a/bin/xone/src/cmd/pq_profile_keygen.rs
 +++ b/bin/xone/src/cmd/pq_profile_keygen.rs
 @@ -13,7 +13,7 @@ use serde_json::{json, Value};
@@ -31,7 +58,7 @@ index 2216c0e..2ecc078 100644
  use xone_signer::pq_keystore::{
      self, PairCheck as _, ProfilePairCheck, FALCON_1024_ID, FALCON_512_ID, LEAN_XMSS_144_ID,
 -    LEAN_XMSS_160_ID,
-+    LEAN_XMSS_160_ID, SLH_DSA_128S_ID,
++    LEAN_SPHINCS_144_ID, LEAN_XMSS_160_ID, SLH_DSA_128S_ID,
  };
  use xone_signer::Password;
  
@@ -40,17 +67,23 @@ index 2216c0e..2ecc078 100644
      if !matches!(
          pair,
 -        "leanxmss" | "leanxmss160" | "mldsa65" | "falcon512" | "falcon1024"
-+        "leanxmss" | "leanxmss160" | "mldsa65" | "falcon512" | "falcon1024" | "slhdsa128s"
++        "leanxmss" | "leanxmss160" | "mldsa65" | "falcon512" | "falcon1024" | "slhdsa128s" | "leansphincs"
      ) {
 -        return Err("--pair: leanxmss, leanxmss160, mldsa65, falcon512 or falcon1024".into());
-+        return Err("--pair: leanxmss, leanxmss160, mldsa65, falcon512, falcon1024 or slhdsa128s".into());
++        return Err("--pair: leanxmss, leanxmss160, mldsa65, falcon512, falcon1024, slhdsa128s or leansphincs".into());
      }
      let lean = matches!(pair, "leanxmss" | "leanxmss160");
      if !(1..=1000).contains(&n) {
-@@ -544,6 +544,12 @@ fn write_all(
+@@ -544,6 +544,18 @@ fn write_all(
                      random::<32>()?.to_vec(),
                      None,
                  ),
++                "leansphincs" => (
++                    LEAN_SPHINCS_144_ID,
++                    PqPair::EcdsaLeanSphincs,
++                    random::<32>()?.to_vec(),
++                    None,
++                ),
 +                "slhdsa128s" => {
 +                    let mut seeds = random::<48>()?;
 +                    let secret = xone_pq_profile::keys::SlhDsaKey::from_seeds(&seeds).secret();
@@ -60,8 +93,21 @@ index 2216c0e..2ecc078 100644
                  _ => (
                      ML_DSA_65_ID,
                      PqPair::EcdsaMlDsa65,
+@@ -721,6 +733,12 @@ mod tests {
+                 PopPair::EcdsaFalcon1024,
+                 1793,
+             ),
++            (
++                "leansphincs",
++                xone_chainspec::PqPair::EcdsaLeanSphincs,
++                PopPair::EcdsaLeanSphincs,
++                36,
++            ),
+         ] {
+             let (t, rows) = run(pair, 3, 4);
+             let out = t.path().join("keys");
 diff --git a/bin/xone/src/flags.rs b/bin/xone/src/flags.rs
-index b96209c..69899ba 100644
+index b96209c..07ed989 100644
 --- a/bin/xone/src/flags.rs
 +++ b/bin/xone/src/flags.rs
 @@ -5865,7 +5865,7 @@ fn pq_lab(c: Command) -> Command {
@@ -69,33 +115,37 @@ index b96209c..69899ba 100644
          Command::new("profile-keygen")
              .about("Lab only: make fresh keys for the profile smoke run (labs/pq/profile-smoke): per validator a secp256k1 validator.key and a pq-profile-key.json, plus password and a public manifest.json. Refuses an existing non-empty --out. Prints public data only.")
 -            .arg(Arg::new("pair").long("pair").value_name("pair").required(true).value_parser(["leanxmss", "leanxmss160", "mldsa65", "falcon512", "falcon1024"]).help("Signature pair of the profile: leanxmss is the 144-bit leanXMSS, leanxmss160 the 160-bit one (leanEthereum/leanVM#1182, lab pin)"))
-+            .arg(Arg::new("pair").long("pair").value_name("pair").required(true).value_parser(["leanxmss", "leanxmss160", "mldsa65", "falcon512", "falcon1024", "slhdsa128s"]).help("Signature pair of the profile: leanxmss is the 144-bit leanXMSS, leanxmss160 the 160-bit one (leanEthereum/leanVM#1182, lab pin)"))
++            .arg(Arg::new("pair").long("pair").value_name("pair").required(true).value_parser(["leanxmss", "leanxmss160", "mldsa65", "falcon512", "falcon1024", "slhdsa128s", "leansphincs"]).help("Signature pair of the profile: leanxmss is the 144-bit leanXMSS, leanxmss160 the 160-bit one (leanEthereum/leanVM#1182, lab pin)"))
              .arg(Arg::new("validators").long("validators").value_name("n").required(true).help("Number of validators (1 to 1000)"))
              .arg(Arg::new("out").long("out").value_name("dir").required(true).help("New or empty output directory (0700); files are 0600"))
              .arg(Arg::new("chain-id").long("chain-id").value_name("id").required(true).help("Chain id the proofs of possession are bound to"))
 diff --git a/crates/xone-chainspec/src/lib.rs b/crates/xone-chainspec/src/lib.rs
-index d0a8e78..4fac92a 100644
+index d0a8e78..eb85f38 100644
 --- a/crates/xone-chainspec/src/lib.rs
 +++ b/crates/xone-chainspec/src/lib.rs
-@@ -189,6 +189,9 @@ pub enum PqPair {
+@@ -189,6 +189,12 @@ pub enum PqPair {
      /// Falcon-1024 (round 3, scheme row 0x000a): 1,793-byte key, 1,280-byte padded signature, no leaf.
      #[serde(rename = "ecdsa+falcon1024")]
      EcdsaFalcon1024,
 +    /// SLH-DSA-SHA2-128s (FIPS 205, scheme row 0x0004): 32-byte key, 7,856-byte signature, no leaf.
 +    #[serde(rename = "ecdsa+slhdsa128s")]
 +    EcdsaSlhDsa128s,
++    /// leanSPHINCS, 144-bit set: 36-byte key, 5,646-byte signature, no leaf.
++    #[serde(rename = "ecdsa+leansphincs")]
++    EcdsaLeanSphincs,
  }
  
  #[cfg(feature = "pq-profiles-lab")]
-@@ -203,6 +206,7 @@ impl PqPair {
+@@ -203,6 +209,8 @@ impl PqPair {
              Self::EcdsaMlDsa65 => (1_952, 3_309),
              Self::EcdsaFalcon512 => (897, 666),
              Self::EcdsaFalcon1024 => (1_793, 1_280),
 +            Self::EcdsaSlhDsa128s => (32, 7_856),
++            Self::EcdsaLeanSphincs => (36, 5_646),
          }
      }
  
-@@ -316,6 +320,11 @@ pub struct PqProfile {
+@@ -316,6 +324,11 @@ pub struct PqProfile {
      /// rules of section 3.3.
      #[serde(default)]
      pub next_keysets: Vec<PqKeyset>,
@@ -107,7 +157,7 @@ index d0a8e78..4fac92a 100644
  }
  
  /// A key set of the profile that takes over at an epoch switch ([`PqProfile::next_keysets`]).
-@@ -352,6 +361,12 @@ pub struct KeysetRef<'a> {
+@@ -352,6 +365,12 @@ pub struct KeysetRef<'a> {
  
  #[cfg(feature = "pq-profiles-lab")]
  impl PqProfile {
@@ -120,15 +170,16 @@ index d0a8e78..4fac92a 100644
      /// The first 4 bytes of keccak256 over every field of the row that changes what a signature
      /// means or which keys sign: ids, pair, the four rule choices, the keyset version and hash (which
      /// commits the keys). Peers compare it in the RLPx Hello (`xprof` capability), so two nodes
-@@ -366,6 +381,7 @@ impl PqProfile {
+@@ -366,6 +385,8 @@ impl PqProfile {
              PqPair::EcdsaFalcon512 => 2,
              PqPair::EcdsaFalcon1024 => 3,
              PqPair::EcdsaLeanXmss160 => 4,
 +            PqPair::EcdsaSlhDsa128s => 5,
++            PqPair::EcdsaLeanSphincs => 6,
          });
          b.push(match self.timeout_form {
              TimeoutForm::WithGap => 0,
-@@ -402,6 +418,11 @@ impl PqProfile {
+@@ -402,6 +423,11 @@ impl PqProfile {
              b.extend_from_slice(&k.origin_round.unwrap_or(u64::MAX).to_be_bytes());
              b.extend_from_slice(k.keyset_hash.as_slice());
          }
@@ -141,7 +192,7 @@ index d0a8e78..4fac92a 100644
          u32::from_be_bytes([h[0], h[1], h[2], h[3]])
      }
 diff --git a/crates/xone-chainspec/src/networks.rs b/crates/xone-chainspec/src/networks.rs
-index 7d0b970..0e6e985 100644
+index 7d0b970..e76d35a 100644
 --- a/crates/xone-chainspec/src/networks.rs
 +++ b/crates/xone-chainspec/src/networks.rs
 @@ -785,7 +785,15 @@ fn parse_pq_profile(v: &Value, spec: &ChainSpec) -> Result<crate::PqProfile, Err
@@ -161,19 +212,20 @@ index 7d0b970..0e6e985 100644
      }
      if p.roster == RosterCheck::ExactOrder {
          return refuse(
-@@ -859,6 +867,7 @@ fn check_keyset(
+@@ -859,6 +867,8 @@ fn check_keyset(
          crate::PqPair::EcdsaMlDsa65 => xone_pq_profile::pair::PqPair::EcdsaMlDsa65,
          crate::PqPair::EcdsaFalcon512 => xone_pq_profile::pair::PqPair::EcdsaFalcon512,
          crate::PqPair::EcdsaFalcon1024 => xone_pq_profile::pair::PqPair::EcdsaFalcon1024,
 +        crate::PqPair::EcdsaSlhDsa128s => xone_pq_profile::pair::PqPair::EcdsaSlhDsa128s,
++        crate::PqPair::EcdsaLeanSphincs => xone_pq_profile::pair::PqPair::EcdsaLeanSphincs,
      };
      for (i, k) in keys.iter().enumerate() {
          let Some(pop) = &k.pop else {
 diff --git a/crates/xone-chainspec/tests/pq_profile.rs b/crates/xone-chainspec/tests/pq_profile.rs
-index b1974a5..b04acde 100644
+index b1974a5..d275d42 100644
 --- a/crates/xone-chainspec/tests/pq_profile.rs
 +++ b/crates/xone-chainspec/tests/pq_profile.rs
-@@ -49,6 +49,11 @@ fn proof(
+@@ -49,6 +49,14 @@ fn proof(
          PqPair::EcdsaFalcon1024 => {
              Box::new(xone_pq_profile::keys::Falcon1024Key::from_seed(&[i; 32]))
          }
@@ -182,13 +234,21 @@ index b1974a5..b04acde 100644
 +            s[..32].fill(i);
 +            Box::new(xone_pq_profile::keys::SlhDsaKey::from_seeds(&s))
 +        }
++        PqPair::EcdsaLeanSphincs => {
++            Box::new(xone_pq_profile::keys::LeanSphincsKey::from_seed(&[i; 32]))
++        }
      };
      let pop = xone_pq_profile::pop::sign_pop(&*key, chain_id, profile_id, &owner).unwrap();
      (key.public_key(), pop)
-@@ -453,15 +458,21 @@ fn pair_sizes_are_pinned() {
+@@ -453,15 +461,27 @@ fn pair_sizes_are_pinned() {
          PqPair::EcdsaFalcon1024.sizes(),
          xone_pq_profile::pair::PqPair::EcdsaFalcon1024.sizes()
      );
++    assert_eq!(PqPair::EcdsaLeanSphincs.sizes(), (36, 5_646));
++    assert_eq!(
++        PqPair::EcdsaLeanSphincs.sizes(),
++        xone_pq_profile::pair::PqPair::EcdsaLeanSphincs.sizes()
++    );
 +    assert_eq!(PqPair::EcdsaSlhDsa128s.sizes(), (32, 7_856));
 +    assert_eq!(
 +        PqPair::EcdsaSlhDsa128s.sizes(),
@@ -198,17 +258,18 @@ index b1974a5..b04acde 100644
  
  /// Every pair of the row (the name keeps the two-pair history of these tests).
 -fn both() -> [(&'static str, PqPair); 4] {
-+fn both() -> [(&'static str, PqPair); 5] {
++fn both() -> [(&'static str, PqPair); 6] {
      [
          ("ecdsa+leanxmss", PqPair::EcdsaLeanXmss),
          ("ecdsa+mldsa65", PqPair::EcdsaMlDsa65),
          ("ecdsa+falcon512", PqPair::EcdsaFalcon512),
          ("ecdsa+falcon1024", PqPair::EcdsaFalcon1024),
 +        ("ecdsa+slhdsa128s", PqPair::EcdsaSlhDsa128s),
++        ("ecdsa+leansphincs", PqPair::EcdsaLeanSphincs),
      ]
  }
  
-@@ -751,3 +762,22 @@ fn falcon1024_row_loads_and_refuses_wrong_keys() {
+@@ -751,3 +771,22 @@ fn falcon1024_row_loads_and_refuses_wrong_keys() {
      });
      assert!(load(&g).is_err());
  }
@@ -291,18 +352,19 @@ index 59e2061..5e768f3 100644
  
  /// One key set the signer holds a key for.
 diff --git a/crates/xone-consensus/src/v2/profile.rs b/crates/xone-consensus/src/v2/profile.rs
-index 4cb0cb7..379431a 100644
+index 4cb0cb7..a843191 100644
 --- a/crates/xone-consensus/src/v2/profile.rs
 +++ b/crates/xone-consensus/src/v2/profile.rs
-@@ -74,6 +74,7 @@ fn lib_pair(p: RowPair) -> PqPair {
+@@ -74,6 +74,8 @@ fn lib_pair(p: RowPair) -> PqPair {
          RowPair::EcdsaMlDsa65 => PqPair::EcdsaMlDsa65,
          RowPair::EcdsaFalcon512 => PqPair::EcdsaFalcon512,
          RowPair::EcdsaFalcon1024 => PqPair::EcdsaFalcon1024,
 +        RowPair::EcdsaSlhDsa128s => PqPair::EcdsaSlhDsa128s,
++        RowPair::EcdsaLeanSphincs => PqPair::EcdsaLeanSphincs,
      }
  }
  
-@@ -349,7 +350,7 @@ pub fn vote_scheme<'a, C: Chain>(
+@@ -349,7 +351,7 @@ pub fn vote_scheme<'a, C: Chain>(
      info: &BlockInfo,
      gap: u64,
  ) -> Result<Option<ProfileScheme<'a>>, ProfileError> {
@@ -311,7 +373,7 @@ index 4cb0cb7..379431a 100644
          return Ok(None);
      };
      let epoch =
-@@ -363,7 +364,7 @@ pub fn timeout_scheme<'a, C: Chain>(
+@@ -363,7 +365,7 @@ pub fn timeout_scheme<'a, C: Chain>(
      round: u64,
      gap: u64,
  ) -> Result<Option<ProfileScheme<'a>>, ProfileError> {
@@ -320,7 +382,7 @@ index 4cb0cb7..379431a 100644
          return Ok(None);
      };
      let epoch = timeout_committee(c, spec, p, round)?.epoch;
-@@ -374,9 +375,11 @@ pub fn timeout_scheme<'a, C: Chain>(
+@@ -374,9 +376,11 @@ pub fn timeout_scheme<'a, C: Chain>(
      )))
  }
  
@@ -335,7 +397,7 @@ index 4cb0cb7..379431a 100644
  
  /// A quorum certificate under the profile: the size gate, then the signatures of
 diff --git a/crates/xone-consensus/src/v2/profile_sign.rs b/crates/xone-consensus/src/v2/profile_sign.rs
-index ea4fe65..3121045 100644
+index ea4fe65..807f382 100644
 --- a/crates/xone-consensus/src/v2/profile_sign.rs
 +++ b/crates/xone-consensus/src/v2/profile_sign.rs
 @@ -115,6 +115,12 @@ impl LogStore for BoxStore {
@@ -427,15 +489,16 @@ index ea4fe65..3121045 100644
  pub(crate) fn kind_index(k: SafetyKind) -> usize {
      match k {
          SafetyKind::Vote => 0,
-@@ -573,6 +591,7 @@ fn lib_pair(p: RowPair) -> PqPair {
+@@ -573,6 +591,8 @@ fn lib_pair(p: RowPair) -> PqPair {
          RowPair::EcdsaMlDsa65 => PqPair::EcdsaMlDsa65,
          RowPair::EcdsaFalcon512 => PqPair::EcdsaFalcon512,
          RowPair::EcdsaFalcon1024 => PqPair::EcdsaFalcon1024,
 +        RowPair::EcdsaSlhDsa128s => PqPair::EcdsaSlhDsa128s,
++        RowPair::EcdsaLeanSphincs => PqPair::EcdsaLeanSphincs,
      }
  }
  
-@@ -681,6 +700,43 @@ pub fn key_from_secret(
+@@ -681,6 +701,47 @@ pub fn key_from_secret(
                  .map_err(|_| bad("Falcon-1024 seed length"))?;
              Ok(Box::new(Falcon1024Key::from_seed(&seed)))
          }
@@ -443,6 +506,10 @@ index ea4fe65..3121045 100644
 +            let k = xone_pq_profile::keys::SlhDsaKey::from_secret(secret)
 +                .ok_or(bad("SLH-DSA-SHA2-128s secret"))?;
 +            Ok(Box::new(k))
++        }
++        (RowPair::EcdsaLeanSphincs, xone_signer::pq_keystore::LEAN_SPHINCS_144_ID) => {
++            let seed: [u8; 32] = secret.try_into().map_err(|_| bad("leanSPHINCS seed length"))?;
++            Ok(Box::new(xone_pq_profile::keys::LeanSphincsKey::from_seed(&seed)))
 +        }
          _ => Err(bad("the key file's algorithm is not the profile's pair")),
      }
@@ -551,25 +618,26 @@ index 755cd9e..e4bfaed 100644
              None => cert::verify_qc(qc, &masternodes, threshold),
          };
 diff --git a/crates/xone-consensus/tests/pq_profile_sign.rs b/crates/xone-consensus/tests/pq_profile_sign.rs
-index 4616291..66d3e1e 100644
+index 4616291..245d894 100644
 --- a/crates/xone-consensus/tests/pq_profile_sign.rs
 +++ b/crates/xone-consensus/tests/pq_profile_sign.rs
-@@ -49,12 +49,13 @@ use xone_primitives::{
+@@ -49,12 +49,14 @@ use xone_primitives::{
  };
  use xone_signer::remote::{FencingToken, Refusal as RemoteRefusal, RemoteSigner, SignRequest};
  
 -const PAIRS: [PqPair; 5] = [
-+const PAIRS: [PqPair; 6] = [
++const PAIRS: [PqPair; 7] = [
      PqPair::EcdsaLeanXmss,
      PqPair::EcdsaLeanXmss160,
      PqPair::EcdsaMlDsa65,
      PqPair::EcdsaFalcon512,
      PqPair::EcdsaFalcon1024,
 +    PqPair::EcdsaSlhDsa128s,
++    PqPair::EcdsaLeanSphincs,
  ];
  /// The vote of this round is leaf 1; a leanXMSS key covers the leaves of four rounds.
  const ORIGIN: u64 = 1_800;
-@@ -171,6 +172,11 @@ fn pq_key(pair: PqPair, i: usize) -> Box<dyn PqSigningKey + Send> {
+@@ -171,6 +173,14 @@ fn pq_key(pair: PqPair, i: usize) -> Box<dyn PqSigningKey + Send> {
          PqPair::EcdsaMlDsa65 => Box::new(MlDsaKey::from_seed(&seed)),
          PqPair::EcdsaFalcon512 => Box::new(FalconKey::from_seed(&seed)),
          PqPair::EcdsaFalcon1024 => Box::new(Falcon1024Key::from_seed(&seed)),
@@ -578,10 +646,13 @@ index 4616291..66d3e1e 100644
 +            s[..32].copy_from_slice(&seed);
 +            Box::new(xone_pq_profile::keys::SlhDsaKey::from_seeds(&s))
 +        }
++        PqPair::EcdsaLeanSphincs => {
++            Box::new(xone_pq_profile::keys::LeanSphincsKey::from_seed(&seed))
++        }
      }
  }
  
-@@ -217,6 +223,7 @@ fn net_at(pair: PqPair, n: usize, form: TimeoutForm, origin: u64) -> Net {
+@@ -217,6 +227,7 @@ fn net_at(pair: PqPair, n: usize, form: TimeoutForm, origin: u64) -> Net {
          keyset_hash: PqProfile::compute_keyset_hash(&keys),
          keys,
          next_keysets: Vec::new(),
@@ -589,7 +660,7 @@ index 4616291..66d3e1e 100644
      };
      let mut spec = Network::Net2040.spec();
      spec.pq_profile = Some(profile);
-@@ -1383,6 +1390,7 @@ fn rotation_net_with(n: usize, form: TimeoutForm, committee: SwitchCommittee) ->
+@@ -1383,6 +1394,7 @@ fn rotation_net_with(n: usize, form: TimeoutForm, committee: SwitchCommittee) ->
          keyset_version: 1,
          keyset_hash: PqProfile::compute_keyset_hash(&old),
          keys: old,
@@ -597,7 +668,7 @@ index 4616291..66d3e1e 100644
          next_keysets: vec![xone_chainspec::PqKeyset {
              keyset_version: 2,
              from_epoch,
-@@ -1695,3 +1703,43 @@ fn an_empty_log_file_of_a_signed_key_is_refused() {
+@@ -1695,3 +1707,43 @@ fn an_empty_log_file_of_a_signed_key_is_refused() {
      .unwrap();
      assert_eq!(hits.load(Ordering::Relaxed), 1);
  }
@@ -642,10 +713,10 @@ index 4616291..66d3e1e 100644
 +    assert!(lost.unit(&net, ORIGIN + 1).is_err());
 +}
 diff --git a/crates/xone-consensus/tests/pq_profile_verify.rs b/crates/xone-consensus/tests/pq_profile_verify.rs
-index 22f41bf..36579f3 100644
+index 22f41bf..45088ce 100644
 --- a/crates/xone-consensus/tests/pq_profile_verify.rs
 +++ b/crates/xone-consensus/tests/pq_profile_verify.rs
-@@ -81,6 +81,11 @@ fn build(pair: PqPair, n: usize) -> Net {
+@@ -81,6 +81,14 @@ fn build(pair: PqPair, n: usize) -> Net {
              PqPair::EcdsaMlDsa65 => Box::new(MlDsaKey::from_seed(&seed)),
              PqPair::EcdsaFalcon512 => Box::new(FalconKey::from_seed(&seed)),
              PqPair::EcdsaFalcon1024 => Box::new(Falcon1024Key::from_seed(&seed)),
@@ -654,10 +725,13 @@ index 22f41bf..36579f3 100644
 +                s[..32].copy_from_slice(&seed);
 +                Box::new(xone_pq_profile::keys::SlhDsaKey::from_seeds(&s))
 +            }
++            PqPair::EcdsaLeanSphincs => {
++                Box::new(xone_pq_profile::keys::LeanSphincsKey::from_seed(&seed))
++            }
          };
          let address = address_of(&k);
          keys.push(PqKeyRow {
-@@ -109,6 +114,7 @@ fn build(pair: PqPair, n: usize) -> Net {
+@@ -109,6 +117,7 @@ fn build(pair: PqPair, n: usize) -> Net {
          keyset_hash: PqProfile::compute_keyset_hash(&keys),
          keys,
          next_keysets: Vec::new(),
@@ -665,7 +739,7 @@ index 22f41bf..36579f3 100644
      };
      let mut spec = Network::Net2040.spec();
      spec.pq_profile = Some(profile.clone());
-@@ -905,6 +911,11 @@ fn build_for_header(pair: PqPair, origin: u64, last: u64, n: usize) -> Net {
+@@ -905,6 +914,14 @@ fn build_for_header(pair: PqPair, origin: u64, last: u64, n: usize) -> Net {
              PqPair::EcdsaMlDsa65 => Box::new(MlDsaKey::from_seed(&seed)),
              PqPair::EcdsaFalcon512 => Box::new(FalconKey::from_seed(&seed)),
              PqPair::EcdsaFalcon1024 => Box::new(Falcon1024Key::from_seed(&seed)),
@@ -674,10 +748,13 @@ index 22f41bf..36579f3 100644
 +                s[..32].copy_from_slice(&seed);
 +                Box::new(xone_pq_profile::keys::SlhDsaKey::from_seeds(&s))
 +            }
++            PqPair::EcdsaLeanSphincs => {
++                Box::new(xone_pq_profile::keys::LeanSphincsKey::from_seed(&seed))
++            }
          };
          let address = address_of(&k);
          keys.push(PqKeyRow {
-@@ -933,6 +944,7 @@ fn build_for_header(pair: PqPair, origin: u64, last: u64, n: usize) -> Net {
+@@ -933,6 +950,7 @@ fn build_for_header(pair: PqPair, origin: u64, last: u64, n: usize) -> Net {
          keyset_hash: PqProfile::compute_keyset_hash(&keys),
          keys,
          next_keysets: Vec::new(),
@@ -685,7 +762,7 @@ index 22f41bf..36579f3 100644
      };
      Net {
          spec: Network::Net2040.spec(),
-@@ -967,6 +979,11 @@ impl HeaderCase {
+@@ -967,6 +985,11 @@ impl HeaderCase {
      /// The header with the QC voted by `voters` and the seal of the round's leader. `profile_items`
      /// false makes both classical (65 bytes each).
      fn make(&self, voters: usize, profile_items: bool) -> Header {
@@ -697,7 +774,7 @@ index 22f41bf..36579f3 100644
          let net = &self.net;
          let spec = &net.spec;
          let mut extra = self.header.extra_fields_v2().unwrap();
-@@ -984,7 +1001,7 @@ impl HeaderCase {
+@@ -984,7 +1007,7 @@ impl HeaderCase {
          let digest = cert::qc_digest(qc);
          qc.signatures = (0..voters)
              .map(|i| {
@@ -706,7 +783,7 @@ index 22f41bf..36579f3 100644
                      item_under(
                          net,
                          &net.profile,
-@@ -1003,7 +1020,7 @@ impl HeaderCase {
+@@ -1003,7 +1026,7 @@ impl HeaderCase {
          out.extra_data = extra.encode_extra().into();
          out.coinbase = leader;
          let hash = spec.v2_sig_hash(&out);
@@ -715,7 +792,7 @@ index 22f41bf..36579f3 100644
              // the seal's epoch number and gap as the verifier derives them
              let x = &spec.xdpos;
              let v2 = x.v2.as_ref().unwrap();
-@@ -1103,6 +1120,27 @@ fn header_qc_and_seal_verify_by_the_profile() {
+@@ -1103,6 +1126,27 @@ fn header_qc_and_seal_verify_by_the_profile() {
      }
  }
  
@@ -743,11 +820,12 @@ index 22f41bf..36579f3 100644
  /// With the feature on and no profile row, the corpus headers and the classical certificate verify
  /// as they do without the feature.
  #[test]
-@@ -1434,6 +1472,7 @@ fn verify_time_by_committee_size() {
+@@ -1434,6 +1478,8 @@ fn verify_time_by_committee_size() {
              PqPair::EcdsaMlDsa65 => "mldsa65",
              PqPair::EcdsaFalcon512 => "falcon512",
              PqPair::EcdsaFalcon1024 => "falcon1024",
 +            PqPair::EcdsaSlhDsa128s => "slhdsa128s",
++            PqPair::EcdsaLeanSphincs => "leansphincs",
          };
          let n = *n;
          let who = &net.who[..n];
@@ -801,15 +879,17 @@ index 30580cb..98e0e93 100644
          hist.gaps.insert(
              NEW_GAP,
 diff --git a/crates/xone-pq-profile/Cargo.toml b/crates/xone-pq-profile/Cargo.toml
-index 6ff3385..c9b97be 100644
+index 6ff3385..e4acd96 100644
 --- a/crates/xone-pq-profile/Cargo.toml
 +++ b/crates/xone-pq-profile/Cargo.toml
-@@ -38,12 +38,13 @@ getrandom = { version = "0.4", default-features = false, features = ["sys_rng"]
+@@ -38,12 +38,15 @@ getrandom = { version = "0.4", default-features = false, features = ["sys_rng"]
  # verifier uses a different encoding and hash-to-point, even where sizes and header bytes agree.
  # Keep the exact pin because later versions may change key derivation or the format.
  fn-dsa = { version = "=0.4.0", default-features = false }
 +# SLH-DSA-SHA2-128s (FIPS 205): pure, hedged, the kind's tag as the context string.
 +fips205 = { version = "=0.5.0", default-features = false, features = ["default-rng", "slh-dsa-sha2-128s"] }
++# leanSPHINCS, 144-bit set (n 18, heights 5.5.18): the same leanVM revision as lean_xmss. Its message is 36 bytes, as Msg36.
++lean_sphincs = { git = "https://github.com/leanEthereum/leanVM", rev = "c61a17c4349fc810cb3715cf6d7ae71a871da365" }
  
  [dev-dependencies]
  # benches/verify_gas.rs: the leanSPHINCS frame verifier, the ECRECOVER reference (libsecp256k1, as 0x01) and SLH-DSA-SHA2-128s.
@@ -819,14 +899,169 @@ index 6ff3385..c9b97be 100644
  # The second ML-DSA-65 implementation, test only, as in the lab: it cross-checks every verdict.
  fips204 = { version = "=0.5.1", default-features = false, features = ["default-rng", "ml-dsa-65"] }
  # Scratch directories of the leaf log tests (removed on drop).
+diff --git a/crates/xone-pq-profile/examples/sphincs_frame_tx.rs b/crates/xone-pq-profile/examples/sphincs_frame_tx.rs
+new file mode 100644
+index 0000000..1d47e79
+--- /dev/null
++++ b/crates/xone-pq-profile/examples/sphincs_frame_tx.rs
+@@ -0,0 +1,110 @@
++//! A leanSPHINCS account on a chain with EIP-8141 frame transactions (`bogotaTime`), lab only.
++//!   sphincs_frame_tx new <seed file>                              make a key (32 random bytes, hex, 0600)
++//!   sphincs_frame_tx deploy <seed file>                           print the account's creation code: send it from a funded account
++//!   sphincs_frame_tx pay <seed file> <chain id> <account> <nonce> <to> <wei>
++//!                                                                 print a signed type 0x06 transaction for eth_sendRawTransaction
++//! The account approves a transaction only when a PROOF frame on the protocol verifier 0x81a3 proves a
++//! leanSPHINCS signature of its signature hash under the key whose keccak256 is in storage slot 0 (the program of
++//! `labs/pq/tests/frame_account.rs`). The nonce is `eth_getTransactionCount` of the account (1 after creation).
++#![allow(clippy::unwrap_used, reason = "lab tool: a panic is the error message")]
++
++use alloy_primitives::{hex, keccak256, Address, Bytes, U256};
++use std::io::{Read as _, Write as _};
++use std::os::unix::fs::OpenOptionsExt as _;
++use xone_evm::frame::{Frame, FrameTx, Mode, Profile, APPROVE_SCOPE};
++use xone_evm::frame_claim::LEANSPHINCS_VERIFIER;
++
++/// The fee cap in wei: the account must hold it on top of the amount it sends.
++const MAX_FEE: u64 = 1_000_000_000_000_000_000;
++
++fn frame(mode: Mode, flags: u8, to: Option<Address>, gas: u64, value: U256, data: Vec<u8>) -> Frame {
++    Frame {
++        mode,
++        flags,
++        to,
++        execution_gas: gas,
++        state_gas: 0,
++        value,
++        data: Bytes::from(data),
++    }
++}
++
++fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let a: Vec<&str> = a.iter().map(String::as_str).collect();
++    let seed = |f: &str| -> [u8; 32] {
++        hex::decode(std::fs::read_to_string(f).unwrap().trim())
++            .unwrap()
++            .try_into()
++            .unwrap()
++    };
++    match a.as_slice() {
++        ["new", file] => {
++            let mut s = [0u8; 32];
++            std::fs::File::open("/dev/urandom")
++                .unwrap()
++                .read_exact(&mut s)
++                .unwrap();
++            let mut f = std::fs::OpenOptions::new()
++                .write(true)
++                .create_new(true)
++                .mode(0o600)
++                .open(file)
++                .unwrap();
++            writeln!(f, "{}", hex::encode(s)).unwrap();
++            println!("0x{}", hex::encode(lean_sphincs::key_gen(&s).to_bytes()));
++        }
++        ["deploy", file] => {
++            let pk = lean_sphincs::key_gen(&seed(file)).to_bytes();
++            // HASCLAIM(0x81a3, SLOAD(0), TXPARAM(8)), else revert; APPROVE both scopes
++            let mut code = vec![0x60, 8, 0xb0, 0x5f, 0x54, 0x73];
++            code.extend_from_slice(LEANSPHINCS_VERIFIER.as_slice());
++            code.extend_from_slice(&[0xb4, 0x15, 0x61, 0, 0, 0x57, 0x60, 3, 0x5f, 0x5f, 0xaa]);
++            let fail = u8::try_from(code.len()).unwrap();
++            code[30] = fail;
++            code.extend_from_slice(&[0x5b, 0x5f, 0x5f, 0xfd]);
++            // SSTORE(0, keccak256(pk)); return the code
++            let mut init = vec![0x7f];
++            init.extend_from_slice(keccak256(pk).as_slice());
++            let n = u8::try_from(code.len()).unwrap();
++            init.extend_from_slice(&[0x5f, 0x55, 0x60, n, 0x60, 0, 0x5f, 0x39, 0x60, n, 0x5f, 0xf3]);
++            let at = u8::try_from(init.len()).unwrap();
++            init[38] = at;
++            init.extend_from_slice(&code);
++            println!("0x{}", hex::encode(init));
++        }
++        ["pay", file, chain, account, nonce, to, wei] => {
++            let sk = seed(file);
++            let pk = lean_sphincs::key_gen(&sk).to_bytes();
++            let mut proof = [keccak256(pk).as_slice(), &[0; 32], &pk].concat();
++            let head = proof.len();
++            proof.resize(head + lean_sphincs::SIG_SIZE, 0);
++            let mut t = FrameTx {
++                chain_id: chain.parse().unwrap(),
++                profile: Profile::Hegota0,
++                nonce_keys: vec![],
++                nonce_seq: nonce.parse().unwrap(),
++                sender: account.parse().unwrap(),
++                frames: vec![
++                    frame(Mode::Proof, 0, Some(LEANSPHINCS_VERIFIER), 21_300, U256::ZERO, proof),
++                    frame(Mode::Verify, APPROVE_SCOPE, None, 10_000, U256::ZERO, vec![]),
++                    frame(Mode::Sender, 0, Some(to.parse().unwrap()), 50_000, wei.parse().unwrap(), vec![]),
++                ],
++                max_fee: Bytes::from(MAX_FEE.to_be_bytes().to_vec()),
++                max_priority_fee: Bytes::from_static(&[2]),
++                blob_hashes: vec![],
++            };
++            // the proof is not part of the signature hash; the scheme's message is the hash and four zero bytes
++            let mut m = [0u8; lean_sphincs::MESSAGE_LEN];
++            m[..32].copy_from_slice(t.signature_hash().as_slice());
++            let mut d = t.frames[0].data[..head].to_vec();
++            d.extend_from_slice(&lean_sphincs::sign(&sk, &m).to_bytes());
++            t.frames[0].data = Bytes::from(d);
++            println!("0x{}", hex::encode(t.encode()));
++        }
++        _ => {
++            eprintln!("usage: sphincs_frame_tx new|deploy|pay (see the top of examples/sphincs_frame_tx.rs)");
++            std::process::exit(2);
++        }
++    }
++}
 diff --git a/crates/xone-pq-profile/src/keys.rs b/crates/xone-pq-profile/src/keys.rs
-index da843a5..429018c 100644
+index da843a5..f1faa56 100644
 --- a/crates/xone-pq-profile/src/keys.rs
 +++ b/crates/xone-pq-profile/src/keys.rs
-@@ -220,6 +220,59 @@ impl MlDsaKey {
+@@ -220,6 +220,98 @@ impl MlDsaKey {
      }
  }
  
++/// A leanSPHINCS key (144-bit set): stateless and deterministic. At most `lean_sphincs::SIGNATURE_LIMIT`
++/// messages per key.
++pub struct LeanSphincsKey {
++    seed: lean_sphincs::SecretKey,
++    pk: lean_sphincs::LeanSphincsPublicKey,
++}
++
++impl LeanSphincsKey {
++    pub fn from_seed(seed: &[u8; 32]) -> Self {
++        Self {
++            seed: *seed,
++            pk: lean_sphincs::key_gen(seed),
++        }
++    }
++}
++
++impl Drop for LeanSphincsKey {
++    fn drop(&mut self) {
++        self.seed.fill(0);
++    }
++}
++
++impl PqSigningKey for LeanSphincsKey {
++    fn key_range(&self) -> (u32, u32) {
++        (0, u32::MAX)
++    }
++
++    fn public_key(&self) -> Vec<u8> {
++        self.pk.to_bytes().to_vec()
++    }
++
++    fn sign_raw(&self, _leaf: u32, m: &Msg36, ctx: &[u8]) -> Result<Vec<u8>, SignError> {
++        if !ctx_ok(m, ctx) {
++            return Err(SignError::Trailer);
++        }
++        Ok(lean_sphincs::sign(&self.seed, m).to_bytes().to_vec())
++    }
++}
++
 +/// An SLH-DSA-SHA2-128s key (FIPS 205): pure, the kind's tag as the context string, hedged.
 +pub struct SlhDsaKey {
 +    sk: fips205::slh_dsa_sha2_128s::PrivateKey,
@@ -884,7 +1119,7 @@ index da843a5..429018c 100644
  /// generation from a stored seed, and the signing nonce from fresh system randomness.
  struct ShakeRng(SHAKE256);
 diff --git a/crates/xone-pq-profile/src/leaflog.rs b/crates/xone-pq-profile/src/leaflog.rs
-index dbb5a9a..7f3135b 100644
+index dbb5a9a..011fca9 100644
 --- a/crates/xone-pq-profile/src/leaflog.rs
 +++ b/crates/xone-pq-profile/src/leaflog.rs
 @@ -24,8 +24,9 @@ use crate::keys::{PqSigningKey, SignError};
@@ -990,15 +1225,16 @@ index dbb5a9a..7f3135b 100644
      floor: Option<u64>,
      imported_ranges: Vec<LeafRange>,
      exported: bool,
-@@ -172,6 +228,7 @@ fn pair_tag(p: PqPair) -> &'static str {
+@@ -172,6 +228,8 @@ fn pair_tag(p: PqPair) -> &'static str {
          PqPair::EcdsaMlDsa65 => "ecdsa-mldsa65",
          PqPair::EcdsaFalcon512 => "ecdsa-falcon512",
          PqPair::EcdsaFalcon1024 => "ecdsa-falcon1024",
 +        PqPair::EcdsaSlhDsa128s => "ecdsa-slhdsa128s",
++        PqPair::EcdsaLeanSphincs => "ecdsa-leansphincs",
      }
  }
  
-@@ -372,8 +429,11 @@ impl<L: LogStore> LeafLog<L> {
+@@ -372,8 +430,11 @@ impl<L: LogStore> LeafLog<L> {
              pk,
              range,
              store,
@@ -1011,7 +1247,7 @@ index dbb5a9a..7f3135b 100644
              floor: None,
              imported_ranges: Vec::new(),
              exported: false,
-@@ -381,14 +441,12 @@ impl<L: LogStore> LeafLog<L> {
+@@ -381,14 +442,12 @@ impl<L: LogStore> LeafLog<L> {
          // An empty log is a fresh history: a new file, or a file left empty when a create died
          // before its directory sync. The directory entry is synced here. A key the safety record
          // has already signed with is refused by the signer; this file does not read that record.
@@ -1028,7 +1264,7 @@ index dbb5a9a..7f3135b 100644
          if !text.ends_with('\n') {
              return Err(Refusal::Corrupt);
          }
-@@ -400,6 +458,7 @@ impl<L: LogStore> LeafLog<L> {
+@@ -400,6 +459,7 @@ impl<L: LogStore> LeafLog<L> {
          for r in &mut log.recs {
              r.burned = r.sig.is_none();
          }
@@ -1036,7 +1272,7 @@ index dbb5a9a..7f3135b 100644
          Ok(log)
      }
  
-@@ -475,25 +534,19 @@ impl<L: LogStore> LeafLog<L> {
+@@ -475,25 +535,19 @@ impl<L: LogStore> LeafLog<L> {
                  if slot == 0
                      || !mapped
                      || !(self.range.0..=self.range.1).contains(&slot)
@@ -1067,7 +1303,7 @@ index dbb5a9a..7f3135b 100644
                      .ok_or(Refusal::Corrupt)?;
                  // One signature per record; it must verify for the recorded message and, for a
                  // stateful pair, carry the recorded leaf.
-@@ -509,19 +562,84 @@ impl<L: LogStore> LeafLog<L> {
+@@ -509,19 +563,84 @@ impl<L: LogStore> LeafLog<L> {
          Ok(())
      }
  
@@ -1159,7 +1395,7 @@ index dbb5a9a..7f3135b 100644
          Ok(())
      }
  
-@@ -606,19 +724,13 @@ impl<L: LogStore> LeafLog<L> {
+@@ -606,19 +725,13 @@ impl<L: LogStore> LeafLog<L> {
              return Err(Refusal::LeafImported);
          }
          let m = i.msg36();
@@ -1181,7 +1417,7 @@ index dbb5a9a..7f3135b 100644
              }
          }
          Ok(slot)
-@@ -635,16 +747,12 @@ impl<L: LogStore> LeafLog<L> {
+@@ -635,16 +748,12 @@ impl<L: LogStore> LeafLog<L> {
              return Err(Refusal::KeyRange);
          }
          let slot = self.reserve(i)?;
@@ -1200,7 +1436,7 @@ index dbb5a9a..7f3135b 100644
                  r.burned = true;
              }
          };
-@@ -660,9 +768,11 @@ impl<L: LogStore> LeafLog<L> {
+@@ -660,9 +769,11 @@ impl<L: LogStore> LeafLog<L> {
              burn(self);
              return Err(e);
          }
@@ -1298,7 +1534,7 @@ index 795681c..d4acf41 100644
 +    assert_eq!(s.reserve(&intent(Kind::Vote, R0 + 60)), Err(Refusal::Exported));
 +}
 diff --git a/crates/xone-pq-profile/src/pair.rs b/crates/xone-pq-profile/src/pair.rs
-index ce18327..09b0c8b 100644
+index ce18327..561484d 100644
 --- a/crates/xone-pq-profile/src/pair.rs
 +++ b/crates/xone-pq-profile/src/pair.rs
 @@ -61,6 +61,22 @@ pub fn msg40(m: &Msg36) -> [u8; 40] {
@@ -1324,31 +1560,105 @@ index ce18327..09b0c8b 100644
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
  pub enum PqPair {
      EcdsaLeanXmss,
-@@ -69,6 +85,8 @@ pub enum PqPair {
+@@ -69,6 +85,11 @@ pub enum PqPair {
      EcdsaMlDsa65,
      EcdsaFalcon512,
      EcdsaFalcon1024,
 +    /// SLH-DSA-SHA2-128s (FIPS 205): 32-byte key, 7,856-byte signature, stateless.
 +    EcdsaSlhDsa128s,
++    /// leanSPHINCS, 144-bit set (leanVM `lean_sphincs`): 36-byte key, 5,646-byte signature, stateless.
++    /// A key signs at most `lean_sphincs::SIGNATURE_LIMIT` (340,000) messages: rotate key sets before that.
++    EcdsaLeanSphincs,
  }
  
  impl PqPair {
-@@ -80,6 +98,7 @@ impl PqPair {
+@@ -80,6 +101,8 @@ impl PqPair {
              PqPair::EcdsaMlDsa65 => (MLDSA65_PUB_KEY_SIZE, MLDSA65_SIG_SIZE),
              PqPair::EcdsaFalcon512 => (FALCON512_PUB_KEY_SIZE, FALCON512_SIG_SIZE),
              PqPair::EcdsaFalcon1024 => (FALCON1024_PUB_KEY_SIZE, FALCON1024_SIG_SIZE),
 +            PqPair::EcdsaSlhDsa128s => (SLHDSA128S_PUB_KEY_SIZE, SLHDSA128S_SIG_SIZE),
++            PqPair::EcdsaLeanSphincs => (lean_sphincs::PUB_KEY_SIZE, lean_sphincs::SIG_SIZE),
          }
      }
  
-@@ -132,6 +151,7 @@ impl PqPair {
+@@ -132,6 +155,13 @@ impl PqPair {
              }
              PqPair::EcdsaFalcon512 => falcon_verify(pk, m, ctx, sig).then_some(None),
              PqPair::EcdsaFalcon1024 => falcon1024_verify(pk, m, ctx, sig).then_some(None),
 +            PqPair::EcdsaSlhDsa128s => slhdsa128s_verify(pk, m, ctx, sig).then_some(None),
++            // no context string in the scheme: the message's own tag and trailer separate the kinds, as leanXMSS
++            PqPair::EcdsaLeanSphincs => {
++                let pk = lean_sphincs::LeanSphincsPublicKey::from_bytes(pk.try_into().ok()?);
++                let sig = lean_sphincs::LeanSphincsSignature::from_bytes(sig.try_into().ok()?);
++                lean_sphincs::verify(&pk, m, &sig).then_some(None)
++            }
          }
      }
  }
+diff --git a/crates/xone-pq-profile/tests/lean_sphincs.rs b/crates/xone-pq-profile/tests/lean_sphincs.rs
+new file mode 100644
+index 0000000..1313e2f
+--- /dev/null
++++ b/crates/xone-pq-profile/tests/lean_sphincs.rs
+@@ -0,0 +1,58 @@
++//! leanSPHINCS as a consensus pair: every signature of the library signer is checked by a second verifier,
++//! the EIP-8141 one of `xone-evm` (written apart from the library), and refused when a byte changes.
++#![allow(clippy::unwrap_used, reason = "test code: a panic is the failure signal")]
++
++use xone_evm::frame_sphincs::LEAN_SPHINCS_144;
++use xone_pq_profile::keys::{LeanSphincsKey, PqSigningKey};
++use xone_pq_profile::msg::Kind;
++use xone_pq_profile::pair::PqPair;
++use xone_pq_profile::pop::{sign_pop, verify_pop};
++
++const PAIR: PqPair = PqPair::EcdsaLeanSphincs;
++
++fn msg(fill: u8, kind: Kind) -> [u8; 36] {
++    let mut m = [fill; 36];
++    m[32..35].copy_from_slice(b"XD\x01");
++    m[35] = match kind {
++        Kind::Vote => 1,
++        Kind::Timeout => 2,
++        Kind::Seal => 3,
++    };
++    m
++}
++
++#[test]
++fn two_verifiers_agree_and_kinds_do_not_mix() {
++    let k = LeanSphincsKey::from_seed(&[7; 32]);
++    let pk = k.public_key();
++    for kind in [Kind::Vote, Kind::Timeout, Kind::Seal] {
++        let m = msg(9, kind);
++        let sig = k.sign(0, &m, kind).unwrap();
++        assert_eq!((pk.len(), sig.len()), PAIR.sizes());
++        assert_eq!(PAIR.verify(&pk, &m, kind, &sig), Some(None));
++        assert!(LEAN_SPHINCS_144.verify(&pk, &m, &sig));
++        for at in [0, 17, 18, 3_185, 3_186, 5_645] {
++            let mut bad = sig.clone();
++            bad[at] ^= 1;
++            assert_eq!(PAIR.verify(&pk, &m, kind, &bad), None, "byte {at}");
++            assert!(!LEAN_SPHINCS_144.verify(&pk, &m, &bad), "byte {at}");
++        }
++        assert_eq!(PAIR.verify(&pk, &msg(8, kind), kind, &sig), None);
++        assert_eq!(PAIR.verify(&pk, &m, kind, &sig[1..]), None);
++    }
++    let m = msg(9, Kind::Vote);
++    let sig = k.sign(0, &m, Kind::Vote).unwrap();
++    assert_eq!(PAIR.verify(&pk, &m, Kind::Seal, &sig), None);
++    assert!(k.sign(0, &m, Kind::Seal).is_err());
++}
++
++#[test]
++fn a_proof_of_possession_is_bound_to_chain_profile_and_address() {
++    let k = LeanSphincsKey::from_seed(&[5; 32]);
++    let (pk, a) = (k.public_key(), [9; 20]);
++    let pop = sign_pop(&k, 20254, 1, &a).unwrap();
++    assert!(verify_pop(PAIR, 20254, 1, &a, &pk, &pop));
++    assert!(!verify_pop(PAIR, 20252, 1, &a, &pk, &pop));
++    assert!(!verify_pop(PAIR, 20254, 2, &a, &pk, &pop));
++    assert!(!verify_pop(PAIR, 20254, 1, &[8; 20], &pk, &pop));
++}
 diff --git a/crates/xone-pq-profile/tests/slhdsa128s.rs b/crates/xone-pq-profile/tests/slhdsa128s.rs
 new file mode 100644
 index 0000000..ccbb49e
@@ -1436,10 +1746,10 @@ index 0000000..68ec0c2
 +]
 \ No newline at end of file
 diff --git a/crates/xone-signer/src/pq_keystore.rs b/crates/xone-signer/src/pq_keystore.rs
-index c0b7ae3..8a1bebe 100644
+index c0b7ae3..0d2ea76 100644
 --- a/crates/xone-signer/src/pq_keystore.rs
 +++ b/crates/xone-signer/src/pq_keystore.rs
-@@ -67,6 +67,11 @@ pub const FALCON_512_ID: u16 = 0x0009;
+@@ -67,6 +67,17 @@ pub const FALCON_512_ID: u16 = 0x0009;
  #[cfg(feature = "pq-profiles-lab")]
  pub const FALCON_1024_ID: u16 = 0x000a;
  
@@ -1448,16 +1758,48 @@ index c0b7ae3..8a1bebe 100644
 +#[cfg(feature = "pq-profiles-lab")]
 +pub const SLH_DSA_128S_ID: u16 = 0x0004;
 +
++/// The lab-local keystore tag of leanSPHINCS, 144-bit set (36-byte public key, 5,646-byte signature; the profile
++/// row's `ecdsa+leansphincs` pair). Not a reserved id of the algorithm registry; never on the wire. The stored
++/// secret is the 32-byte seed.
++#[cfg(feature = "pq-profiles-lab")]
++pub const LEAN_SPHINCS_144_ID: u16 = 0xf017;
++
  /// What a file may carry: the reserved ids, and in a lab build the ids above.
  fn stored_name(id: u16) -> Option<&'static str> {
      #[cfg(feature = "pq-profiles-lab")]
-@@ -187,6 +192,9 @@ impl PairCheck for ProfilePairCheck {
+@@ -82,6 +93,10 @@ fn stored_name(id: u16) -> Option<&'static str> {
+     if id == FALCON_1024_ID {
+         return Some("Falcon-1024");
+     }
++    #[cfg(feature = "pq-profiles-lab")]
++    if id == LEAN_SPHINCS_144_ID {
++        return Some("leanSPHINCS-Keccak256-144");
++    }
+     algorithm_name(id)
+ }
+ 
+@@ -100,6 +115,10 @@ fn stored_sizes(id: u16) -> Option<(usize, usize)> {
+     if id == FALCON_1024_ID {
+         return Some((32, xone_pq_profile::pair::FALCON1024_PUB_KEY_SIZE));
+     }
++    #[cfg(feature = "pq-profiles-lab")]
++    if id == LEAN_SPHINCS_144_ID {
++        return Some((32, xone_pq_profile::pair::PqPair::EcdsaLeanSphincs.sizes().0));
++    }
+     sizes(id)
+ }
+ 
+@@ -187,6 +206,13 @@ impl PairCheck for ProfilePairCheck {
              0x0002 => Some(MlDsaKey::from_seed(secret.try_into().ok()?).public_key()),
              FALCON_512_ID => Some(FalconKey::from_seed(secret.try_into().ok()?).public_key()),
              FALCON_1024_ID => Some(Falcon1024Key::from_seed(secret.try_into().ok()?).public_key()),
 +            SLH_DSA_128S_ID => {
 +                Some(xone_pq_profile::keys::SlhDsaKey::from_secret(secret)?.public_key())
 +            }
++            LEAN_SPHINCS_144_ID => Some(
++                xone_pq_profile::keys::LeanSphincsKey::from_seed(secret.try_into().ok()?)
++                    .public_key(),
++            ),
              _ => None,
          }
      }

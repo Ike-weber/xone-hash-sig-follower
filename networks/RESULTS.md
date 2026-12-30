@@ -61,7 +61,7 @@ With the load back to normal, the last 60 blocks averaged 2.0 s on 20252 and 202
 
 ## Not covered
 
-- 20254 (leanSPHINCS) does not run: xOne cannot sign consensus messages with it. The leanSPHINCS numbers are from a benchmark, not a chain.
+- 20254 (leanSPHINCS) started on 30 December 2026, after this report. The leanSPHINCS numbers here are from a benchmark, not that chain.
 - Transactions were signed with ECDSA. SLH-DSA account transactions (type `0x50`) are not active on 20258.
 - No node on a second machine has joined yet. A second machine has reached all three RPCs and confirmed block 0.
 - Committees larger than 4, and running as a masternode (stage 2).

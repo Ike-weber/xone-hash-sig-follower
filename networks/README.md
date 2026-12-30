@@ -6,10 +6,12 @@ The network owner fills this folder. The specification of each network is in [`S
 
 **Hash-based signatures start later, not at block 900.** Each chain first runs on plain ECDSA. At the round in its genesis file (`activeFromRound`) every seal, vote and timeout changes to ECDSA + the hash-based signature. Your node must handle both sides of that change.
 
+20252, 20258 and 20260 made no blocks for a time on 30 December (at block 759) because the host disk was full. They continued on the same chain, so no reset is needed.
+
 | Chain id | Scheme | Status | Genesis | Block 0 hash | Bootnodes | RPC | Activation blocks |
 |---|---|---|---|---|---|---|---|
 | 20252 | leanXMSS-144 | **live** (restarted 30 December 2026) | [`20252/genesis.json`](20252/genesis.json) | `0xc104db29…4c12c` | [`20252/bootnodes.txt`](20252/bootnodes.txt) | [`20252/rpc.txt`](20252/rpc.txt) | V2 at 900 (ECDSA); hash-based from round 17100, about block 18000 ([`scheme.md`](20252/scheme.md)) |
-| 20254 | leanSPHINCS consensus + frames | not started (the owner's xOne build has no leanSPHINCS consensus signature yet) | - | - | - | - | - |
+| 20254 | leanSPHINCS seals, votes, timeouts + type `0x06` transactions | **live** (started 30 December 2026) | [`20254/genesis.json`](20254/genesis.json) | `0xee179bc2…fe687` | [`20254/bootnodes.txt`](20254/bootnodes.txt) | [`20254/rpc.txt`](20254/rpc.txt) | V2 at 900 (ECDSA); hash-based from round 22500, about block 23400; frames from 2026-12-30 08:18 UTC ([`scheme.md`](20254/scheme.md)) |
 | 20258 | SLH-DSA-128s seals, votes, timeouts | **live** (restarted 30 December 2026) | [`20258/genesis.json`](20258/genesis.json) | `0x35d94555…54d5b` | [`20258/bootnodes.txt`](20258/bootnodes.txt) | [`20258/rpc.txt`](20258/rpc.txt) | V2 at 900 (ECDSA); hash-based from round 20700, about block 21600 ([`scheme.md`](20258/scheme.md)); `0x50` accounts not yet |
 | 20260 | leanXMSS-160 | **live** (restarted 30 December 2026) | [`20260/genesis.json`](20260/genesis.json) | `0xe172b49e…d5e36` | [`20260/bootnodes.txt`](20260/bootnodes.txt) | [`20260/rpc.txt`](20260/rpc.txt) | V2 at 900 (ECDSA); hash-based from round 18900, about block 19800 ([`scheme.md`](20260/scheme.md)) |
 

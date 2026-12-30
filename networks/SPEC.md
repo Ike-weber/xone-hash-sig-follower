@@ -12,7 +12,7 @@ Every network uses **only hash-based post-quantum signatures**. Each consensus s
 | Block period | 2 s |
 | Epoch | 900 blocks (gap 450) |
 | Masternodes | 4 |
-| Hash-based signing active from | block 900 (the V2 switch). Before it: ECDSA only |
+| Hash-based signing active from | the V2 round `activeFromRound` of each genesis, not block 900. Before it: ECDSA only |
 | Signed messages | block seal, V2 vote, V2 timeout |
 | Hybrid layout | `ECDSA (65 B) ‖ hash-based signature` in the header `validator` field (seal) and in each QC / TC signature (vote, timeout) |
 | Signed digest | the same digest that ECDSA signs (seal hash, vote hash, timeout hash), with the scheme's context string |
@@ -70,7 +70,7 @@ Every network uses **only hash-based post-quantum signatures**. Each consensus s
 | Signature | 5,646 B |
 | Seal (`validator` field) | 65 + 5,646 = **5,711 B** |
 | Used for | seals, votes, timeouts |
-| Transactions | EIP-8141 type `0x06` frame transactions with a leanSPHINCS proof frame, verifier `0x81a3` (state the activation block or time) |
+| Transactions | EIP-8141 type `0x06` frame transactions with a leanSPHINCS proof frame, verifier `0x81a3` (from `bogotaTime`, 2026-12-30 08:18 UTC; see [`20254/scheme.md`](20254/scheme.md)) |
 
 ## What the owner publishes for each network (`networks/<id>/`)
 
@@ -85,7 +85,7 @@ Every network uses **only hash-based post-quantum signatures**. Each consensus s
 ## Ready check (before marking a network live)
 
 - The head grows every 2 s and all 4 masternodes seal blocks.
-- From block 900, every seal, vote and timeout carries the hybrid signature with the sizes above.
+- From the round `activeFromRound` of the genesis, every seal, vote and timeout carries the hybrid signature with the sizes above. Before it, V2 blocks carry ECDSA.
 - The full-history follower syncs from block 0 to the tip.
 - The faucet sends a transfer, and the receipt shows `status` `0x1`.
 - The files above are in `networks/<id>/`, and the row in [`README.md`](README.md) says **live**.
