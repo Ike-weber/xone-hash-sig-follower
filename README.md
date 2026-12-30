@@ -108,23 +108,9 @@ The full commands and the code locations are in [`XONE.md`](XONE.md).
 - A written comparison with her measurements, and one recommended scheme for consensus and one for accounts.
 - Stage 2, if done: at least one full epoch of her seals and votes accepted by our nodes.
 
-## Which scheme is best (expected answer; her measurements must confirm it)
+## Which scheme is best
 
-**For consensus (seals, votes, timeouts): leanXMSS-160.**
-
-1. **Security.** 160-bit is the parameter set that Ethereum is moving to (merged 15 December 2026).
-2. **Size.** Its signature is 2,264 B. SLH-DSA-128s is 7,856 B and leanSPHINCS 5,646 B. On the reference networks the head block was 9,910 B (5060) against 27,827 B (5058, SLH-DSA votes only), about 2.8 times smaller. At one block every 2 s, that is about 428 MB a day against at least 1.2 GB a day. With SLH-DSA seals as well, 20258 will be larger; her numbers give the real value.
-3. **Aggregation.** leanXMSS signatures can be aggregated into one leanVM proof. SLH-DSA has no aggregation.
-4. **Cost.** It is only about 370 B larger than leanXMSS-144, for 16 more bits of security.
-5. **Risks.**
-   - *Stateful keys.* If a validator uses a leaf twice, an attacker can forge a signature. The validator must protect its signing state.
-   - *Key build cost.* A full 2^32-leaf key takes a long time to build.
-
-**For accounts and wallets: a stateless scheme (leanSPHINCS or SLH-DSA).** Users cannot keep signing state safe across devices and restores. SLH-DSA is the NIST standard (FIPS 205). leanSPHINCS is the Ethereum EIP-8141 direction and is smaller (5,646 B against 7,856 B).
-
-**leanSPHINCS for consensus (20254): to be measured.** It is stateless, so a validator cannot break its key by reusing a leaf, but its signature is 5,646 B against 2,264 B for leanXMSS-160. Her numbers decide if the safety of a stateless key is worth the larger blocks.
-
-**SLH-DSA for consensus (20258): standard but largest.** It is the NIST standard and stateless, but it has the largest signatures and the largest blocks.
+She decides, from her own measurements: one scheme for consensus and one for accounts, with the reasons.
 
 Her report gives these numbers for each scheme:
 - signature size;
