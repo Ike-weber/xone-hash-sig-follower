@@ -27,11 +27,11 @@
 | Where | header `validator` field (seal) of a block whose round is 20700 or later; each signature in a QC (votes) or TC (timeouts) whose own round is 20700 or later. The first hash-based block therefore still carries an ECDSA QC |
 | Rule | both halves must verify. Stateless: no leaf rule, no leaf index |
 
-## Signed message (both halves sign the same 36 bytes)
+## Signed message
 
 Same as networks 20252 and 20260 (see [`../20252/scheme.md`](../20252/scheme.md)):
 
-`msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 || kind code (1 B)`, kinds vote = 1, timeout = 2, seal = 3.
+`msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 || kind code (1 B)`, kinds vote = 1, timeout = 2, seal = 3. The ECDSA half signs the first 32 bytes, the hash-based half all 36.
 
 The SLH-DSA half is `slh_verify(pk, msg36, sig, ctx = kind tag)` (FIPS 205 Algorithm 24, pure SLH-DSA with context).
 
@@ -50,7 +50,7 @@ Other fields of the profile row: `timeoutForm` = `roundOnly`, `switchCommittee` 
 
 ## Transactions
 
-Accounts are ECDSA on this run. Type `0x50` SLH-DSA account transactions (SPEC.md) are not active on 20258 yet; the owner will add them in a later genesis.
+Accounts are ECDSA on this run. Type `0x50` SLH-DSA account transactions are not active on 20258.
 
 ## Reach
 

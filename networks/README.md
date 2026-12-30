@@ -2,7 +2,7 @@
 
 The network owner fills this folder. The specification of each network is in [`SPEC.md`](SPEC.md). Until a network shows **live** here, do not start syncing it.
 
-What you need to join: [`JOIN.md`](JOIN.md). The networks restarted on 30 December 2026 with new keys and a new genesis: delete any datadir from before that date, and rebuild with the current patch.
+What you need to join: [`JOIN.md`](JOIN.md). The networks restarted on 30 December 2026 with new keys and a new genesis: delete any datadir from before that date.
 
 **Hash-based signatures start later, not at block 900.** Each chain first runs on plain ECDSA. At the round in its genesis file (`activeFromRound`) every seal, vote and timeout changes to ECDSA + the hash-based signature. Your node must handle both sides of that change.
 

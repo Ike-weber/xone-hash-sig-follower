@@ -27,11 +27,11 @@
 | Where | header `validator` field (seal) of a block whose round is 22500 or later; each signature in a QC (votes) or TC (timeouts) whose own round is 22500 or later. The first hash-based block therefore still carries an ECDSA QC |
 | Rule | both halves must verify. Stateless: no leaf index |
 
-## Signed message (both halves sign the same 36 bytes)
+## Signed message
 
 Same as the other networks (see [`../20252/scheme.md`](../20252/scheme.md)):
 
-`msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 || kind code (1 B)`, kinds vote = 1, timeout = 2, seal = 3.
+`msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 || kind code (1 B)`, kinds vote = 1, timeout = 2, seal = 3. The ECDSA half signs the first 32 bytes, the hash-based half all 36.
 
 leanSPHINCS signs these 36 bytes directly. It has no context string: the kind code in the message separates seals, votes and timeouts.
 

@@ -14,7 +14,7 @@ We run four networks. They have the same XDPoS V2 consensus. Each network uses a
 | Our chain id | Hash-based signature | Where it is used | Signature / public key |
 |---|---|---|---|
 | **20252** | leanXMSS, 144-bit profile (stateful) | ECDSA + leanXMSS on every seal, vote and timeout | 1,894 B / 36 B |
-| **20258** | SLH-DSA-SHA2-128s, NIST FIPS 205 (stateless) | ECDSA + SLH-DSA on every seal, vote and timeout, and SLH-DSA type `0x50` account transactions | 7,856 B / 32 B |
+| **20258** | SLH-DSA-SHA2-128s, NIST FIPS 205 (stateless) | ECDSA + SLH-DSA on every seal, vote and timeout | 7,856 B / 32 B |
 | **20260** | leanXMSS, 160-bit profile, full 2^32-leaf keys (stateful) | ECDSA + leanXMSS-160 on every seal, vote and timeout | 2,264 B / 40 B |
 | **20254** | leanSPHINCS (stateless) | ECDSA + leanSPHINCS on every seal, vote and timeout, and EIP-8141 frame transactions with a leanSPHINCS proof frame checked by verifier `0x81a3` | 5,646 B / 36 B |
 
@@ -35,13 +35,13 @@ The assignee:
    - SLH-DSA-128s for seals, votes and timeouts
    - leanSPHINCS for seals, votes and timeouts, and the leanSPHINCS frame proof
 
-   She tests each verifier with the reference test vectors of its scheme first.
-3. **Joins our four networks** with her node, from the genesis files and bootnodes in [`networks/`](networks/README.md).
+   The assignee tests each verifier with the reference test vectors of its scheme first.
+3. **Joins our four networks** with their node, from the genesis files and bootnodes in [`networks/`](networks/README.md).
 4. **Syncs each network to the tip.**
-5. **Proves that the build is correct.** At the tip and at 10 sampled heights, her block `hash` and `stateRoot` are equal to those of our RPC. Every hash-based signature in those blocks verifies. A tampered signature fails.
-6. **Makes one transaction on each network.** Her node imports and verifies the block that holds it.
-7. **Signs with her own hash-based key (stage 2, optional).** Her node joins one network as a masternode and signs its seals, votes and timeouts with hash-based signatures.
-8. **Recommends one scheme**, with her own measurements.
+5. **Proves that the build is correct.** At the tip and at 10 sampled heights, their block `hash` and `stateRoot` are equal to those of our RPC. Every hash-based signature in those blocks verifies. A tampered signature fails.
+6. **Makes one transaction on each network.** The assignee's node imports and verifies the block that holds it.
+7. **Signs with their own hash-based key (stage 2, optional).** The assignee's node joins one network as a masternode and signs its seals, votes and timeouts with hash-based signatures.
+8. **Recommends one scheme**, with their own measurements.
 
 ## Why
 
@@ -60,14 +60,14 @@ The assignee:
 1. Run the four networks with all four hash-based signatures active, as specified in [`networks/SPEC.md`](networks/SPEC.md).
 2. Publish in [`networks/`](networks/README.md), for each network:
    - `genesis.json` and the block 0 hash;
-   - bootnodes (enode URLs) on a public IP, with the p2p port open;
-   - the read RPC URL, to compare her results;
+   - bootnodes (enode URLs), reached through `networks/p2p-tunnel.py`;
+   - the read RPC URL, to compare their results;
    - the activation blocks of the hash-based signatures;
    - the parameters of each scheme: the leanXMSS context strings, the byte layout of the seal and the vote, the message that is signed, and where the public keys are (the genesis key registry).
 3. Send faucet txdc to each participant who asks (see "Test funds" in `networks/README.md`).
 4. Keep the networks running until the task is accepted. Record restarts in `networks/CHANGELOG.md`.
 
-## Phase B: what she does (owner: assignee)
+## Phase B: what the assignee does
 
 The full commands and the code locations are in [`XONE.md`](XONE.md).
 
@@ -78,7 +78,7 @@ The full commands and the code locations are in [`XONE.md`](XONE.md).
    cargo build --locked --release -p xone
    ./target/release/xone doctor
    ```
-2. **Add the four verifiers.** Test each with its reference vectors before she connects it to the node.
+2. **Add the four verifiers.** Test each with its reference vectors before connecting it to the node.
 3. **Join each network:**
    ```sh
    ./target/release/xone --override.genesis networks/<id>/genesis.json --networkid <id> \
@@ -86,33 +86,32 @@ The full commands and the code locations are in [`XONE.md`](XONE.md).
    ```
    Then check that block 0's hash is equal to `networks/<id>/genesis-hash.txt`.
 4. **Sync to the tip.** Record the time to the tip, the disk use, and the CPU time spent in signature verification.
-5. **Compare with our RPC.** At the tip and at 10 sampled heights, `eth_getBlockByNumber` must give the same `hash` and `stateRoot` on her node and on our RPC.
+5. **Compare with our RPC.** At the tip and at 10 sampled heights, `eth_getBlockByNumber` must give the same `hash` and `stateRoot` on their node and on our RPC.
 6. **Make transactions:**
 
    | Network | Transaction |
    |---|---|
-   | 20252, 20260 | A value transfer. The hash-based part is the seal and the votes of the block that holds it. |
-   | 20258 | A type `0x50` (post-quantum account) transaction signed with SLH-DSA-128s. |
+   | 20252, 20258, 20260 | A value transfer. The hash-based part is the seal and the votes of the block that holds it. |
    | 20254 | A type `0x06` frame transaction with a leanSPHINCS proof frame. |
 
-7. **Stage 2 (optional): sign.** She makes a hash-based key with her build and sends us her ECDSA address and her hash-based public key. We register her as a masternode on one network. Her node then signs, and the other nodes accept her signatures.
+7. **Stage 2 (optional): sign.** The assignee makes a hash-based key with their build and sends us their ECDSA address and their hash-based public key. We register the assignee as a masternode on one network. The assignee's node then signs, and the other nodes accept their signatures.
 8. **Write the comparison and the recommendation.**
 
 ## Acceptance
 
 - The node builds from the public repository with the commands above.
-- Her node syncs all four networks to the tip. `hash` and `stateRoot` match at the tip and at 10 sampled heights on each network.
-- Every hash-based signature in the synced blocks verifies. Her node refuses one tampered signature on each network.
-- She received txdc on each network and her node shows the correct balance.
-- One transaction on each network, sent through her own node, with receipt status `0x1`, confirmed in a block that her node verified.
-- A written comparison with her measurements, and one recommended scheme for consensus and one for accounts.
-- Stage 2, if done: at least one full epoch of her seals and votes accepted by our nodes.
+- The assignee's node syncs all four networks to the tip. `hash` and `stateRoot` match at the tip and at 10 sampled heights on each network.
+- Every hash-based signature in the synced blocks verifies. The assignee's node refuses one tampered signature on each network.
+- The assignee received txdc on each network, and their node shows the correct balance.
+- One transaction on each network, sent through their own node, with receipt status `0x1`, confirmed in a block that their node verified.
+- A written comparison with their measurements, and one recommended scheme for consensus and one for accounts.
+- Stage 2, if done: at least one full epoch of their seals and votes accepted by our nodes.
 
 ## Which scheme is best
 
-She decides, from her own measurements: one scheme for consensus and one for accounts, with the reasons.
+The assignee decides, from their own measurements: one scheme for consensus and one for accounts, with the reasons.
 
-Her report gives these numbers for each scheme:
+The assignee's report gives these numbers for each scheme:
 - signature size;
 - block size and growth per day;
 - verify time per signature and per block;
@@ -122,13 +121,13 @@ Her report gives these numbers for each scheme:
 ## 80% of the way to ASD-STE100
 
 1. The network owner runs the four networks and publishes their files in `networks/`.
-2. She builds xOne from the public repository.
-3. She adds the four hash-based verifiers and tests them with the reference vectors.
-4. She syncs each network to the tip.
-5. She compares the hashes and the state roots with our RPC.
-6. She sends one transaction on each network and checks the block that holds it.
-7. She measures, writes the comparison and recommends one scheme.
-8. She records the commit hash on this task.
+2. The assignee builds xOne from the public repository.
+3. The assignee adds the four hash-based verifiers and tests them with the reference vectors.
+4. The assignee syncs each network to the tip.
+5. The assignee compares the hashes and the state roots with our RPC.
+6. The assignee sends one transaction on each network and checks the block that holds it.
+7. The assignee measures, writes the comparison and recommends one scheme.
+8. The assignee records the commit hash on this task.
 
 ## Diagrams
 
@@ -140,7 +139,7 @@ flowchart LR
     C["20260 leanXMSS-160"]
     D["20254 leanSPHINCS consensus + frames"]
   end
-  R["github.com/xOneSH/xone-rs"] -->|build + 4 verifiers| X["Her xOne node"]
+  R["github.com/xOneSH/xone-rs"] -->|build + 4 verifiers| X["The assignee's xOne node"]
   G["networks/: genesis, bootnodes, RPC"] --> X
   X -->|sync to tip| A & B & C & D
   X --> V["hash + stateRoot equal our RPC"]
@@ -148,14 +147,14 @@ flowchart LR
 
 ## Images
 
-Add one screenshot for each network: her node's tip next to our RPC's tip.
+Add one screenshot for each network: their node's tip next to our RPC's tip.
 
 ## Prompt
 
 Build xOne from `github.com/xOneSH/xone-rs` (`cargo build --locked --release -p xone`). Add verifiers for four hash-based signatures:
 - leanXMSS-144 (network 20252);
 - leanXMSS-160 with full 2^32-leaf keys (20260);
-- SLH-DSA-SHA2-128s seals, votes and timeouts, and SLH-DSA `0x50` transactions (20258);
+- SLH-DSA-SHA2-128s seals, votes and timeouts (20258);
 - leanSPHINCS seals, votes and timeouts, and leanSPHINCS proof frames, verifier `0x81a3` (20254).
 
 Test each verifier with its reference vectors. Join each network with the genesis file and bootnodes in `networks/<id>/` and sync to the tip. Then:
@@ -205,7 +204,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  A["Block from our network"] --> B{"All hash-based signatures valid in her xOne?"}
+  A["Block from our network"] --> B{"All hash-based signatures valid in their xOne?"}
   B -->|yes| C["Import, compare the hash with our RPC"]
   B -->|no| D["Refuse, log the first bad block"]
   C --> E{"hash and stateRoot equal?"}
@@ -215,9 +214,9 @@ flowchart TD
 
 ## Summary
 
-The network owner runs four hash-based signature networks and publishes their genesis files, bootnodes and RPCs here. She builds xOne from the public repository, adds the four hash-based verifiers, joins our networks and syncs them to the tip with hashes and state roots equal to ours, and sends one verified transaction on each. As an option, she also signs as a masternode with her own hash-based key.
+The network owner runs four hash-based signature networks and publishes their genesis files, bootnodes and RPCs here. The assignee builds xOne from the public repository, adds the four hash-based verifiers, joins our networks and syncs them to the tip with hashes and state roots equal to ours, and sends one verified transaction on each. As an option, the assignee also signs as a masternode with their own hash-based key.
 
 Open points:
-- The bootnodes must be reachable from her machine.
+- The bootnodes must be reachable from their machine.
 - The network owner confirms that every network has no ML-DSA activation (seals, votes, timeouts, accounts).
-- Stage 2: which network she signs on.
+- Stage 2: which network the assignee signs on.
