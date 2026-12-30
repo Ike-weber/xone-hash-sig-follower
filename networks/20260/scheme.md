@@ -3,14 +3,15 @@
 | Item | Value |
 |---|---|
 | Chain id | 20260 |
-| Block 0 hash | `0x5c29c24627cd7957f6d75e3fd5b5d567988b462c22dbb412af9af2aa894f8a66` |
+| Block 0 hash | `0xe172b49e49dfc487df63ebe14cd9e7c05b54f3e0eea0ee4bf1c4de43793d5e36` |
 | Genesis | [`genesis.json`](genesis.json) |
 | Bootnode | [`bootnodes.txt`](bootnodes.txt) |
 | RPC | [`rpc.txt`](rpc.txt) (read-only use; send your transactions through your own node) |
-| Faucet address | `0x1b86cc29007a06192ceafce4bc2654998f21f5ce` (key held by the owner) |
+| Faucet address | `0x97bc502ced2d85f13f224aa29fdd7fc8a4f178a7` (key held by the owner) |
 | Consensus | XDPoS. V1 from block 0, V2 from block 900. Period 2 s, epoch 900, gap 450 |
+| Hash-based signatures | from V2 round **18900** (genesis `config.xonePqProfileLab.activeFromRound`), about block 19800. Before it every V2 seal, vote and timeout is plain ECDSA (65 B) |
 | Masternodes | 4 (the key rows below) |
-| Started | 2026-12-25 (UTC), new keys and genesis |
+| Started | 2026-12-30 (UTC), new keys and genesis |
 
 ## Signature
 
@@ -22,7 +23,7 @@
 | Public key | 40 B |
 | Hash-based signature | 2,264 B |
 | Hybrid signature | ECDSA (65 B), then the leanXMSS-160 signature (2,264 B) = **2,329 B** |
-| Where | header `validator` field (seal) from block 900; each signature in the QC (votes) and the TC (timeouts) |
+| Where | header `validator` field (seal) of a block whose round is 18900 or later; each signature in a QC (votes) or TC (timeouts) whose own round is 18900 or later. The first hash-based block therefore still carries an ECDSA QC |
 | Rule | both halves must verify |
 
 ## Signed message (both halves sign the same 36 bytes)
@@ -51,11 +52,11 @@ Kind codes: vote = 1, timeout = 2, seal = 3. Code 4 is the proof of possession, 
 
 ## Leaf rule (stateful key)
 
-`leafRule` = `{"kind": "fixed", "originRound": 1, "stride": 3}`. Every validator uses the same leaf in a round:
+`leafRule` = `{"kind": "fixed", "originRound": 18900, "stride": 3}`. Every validator uses the same leaf in a round:
 
 `leaf = (round - originRound) * stride + 1 + slot`, with slot vote = 0, timeout = 1, seal = 2.
 
-A signature on any other leaf is invalid. With the key range below, the last round that can be signed is **1,400,000** (about 32 days at 2 s if no round times out). The owner renews the keys before that.
+A signature on any other leaf is invalid. With the key range below, the last round that can be signed is **1,418,899** (about 32 days at 2 s if no round times out). The owner renews the keys before that.
 
 ## Masternode keys (genesis `config.xonePqProfileLab.keys`)
 
@@ -63,13 +64,13 @@ Each row holds the masternode address, its leaf range, its leanXMSS-160 public k
 
 | # | Address | Leaves |
 |---|---|---|
-| 1 | `0x8425321db7c2950e60c523ec219363f61c7e8957` | 1 to 4,200,000 |
-| 2 | `0xcc758d3791f98ed4e471560c53d5d5843072d5b9` | 1 to 4,200,000 |
-| 3 | `0x5a5795d02303fdca144154aaecbf967335a3d7e7` | 1 to 4,200,000 |
-| 4 | `0xae535577395d89911176bfba46da73c472863d04` | 1 to 4,200,000 |
+| 1 | `0x8b5c1ccc2df1aa32474bd5b8796a48540c5ccb83` | 1 to 4,200,000 |
+| 2 | `0xbee3fb7018aa977f9dda88dc3462b44da959ab67` | 1 to 4,200,000 |
+| 3 | `0xb13e4b0a4dc587916b912cd2e4c7f621e4c38e0d` | 1 to 4,200,000 |
+| 4 | `0x0748e9f4047dddc0b142eef06740211d90eb6a88` | 1 to 4,200,000 |
 
 Other fields of the profile row: `timeoutForm` = `roundOnly`, `switchCommittee` = `headView`, `rosterCheck` = `setOnly`, `missingInputs` = `pendingNotCounted`.
 
 ## Reach
 
-The RPC is public. The bootnode is on the owner's Tailscale network (`100.76.192.104`). To get access and join, follow [`../JOIN.md`](../JOIN.md).
+The RPC and the p2p port are public. To join, follow [`../JOIN.md`](../JOIN.md).
