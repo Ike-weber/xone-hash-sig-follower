@@ -19,6 +19,7 @@
 |---|---|
 | Pair (genesis `config.xonePqProfileLab.pair`) | `ecdsa+leanxmss` |
 | Scheme | leanXMSS-144, stateful hash-based (leanVM / leanSig) |
+| Library used by the network | crate `lean_xmss` of [leanVM](https://github.com/leanEthereum/leanVM), rev `c61a17c4349fc810cb3715cf6d7ae71a871da365` |
 | Context (reference) | `leanXMSS:n18:h32:w4v72T147` |
 | Public key | 36 B |
 | Hash-based signature | 1,894 B |
@@ -26,9 +27,12 @@
 | Where | header `validator` field (seal) of a block whose round is 17100 or later; each signature in a QC (votes) or TC (timeouts) whose own round is 17100 or later. The first hash-based block therefore still carries an ECDSA QC |
 | Rule | both halves must verify |
 
-## Signed message (both halves sign the same 36 bytes)
+## Signed message
 
 `msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 ("X", "D", version 1) || kind code (1 B)`
+
+- The ECDSA half signs the first 32 bytes of `msg36` (the keccak256 digest).
+- The hash-based half signs all 36 bytes.
 
 Kind codes: vote = 1, timeout = 2, seal = 3. Code 4 is the proof of possession, never a consensus kind.
 
@@ -48,7 +52,7 @@ Kind codes: vote = 1, timeout = 2, seal = 3. Code 4 is the proof of possession, 
 | gap | 8 B |
 | key-set version (`keysetVersion` = 1) | 4 B |
 | key-set hash (`keysetHash`) | 32 B |
-| payload: vote = hash of the block info; seal = hash of the sealed header; timeout = 32 zero bytes | 32 B |
+| payload: vote = `keccak256(rlp([block hash, round, block number]))` of the voted block; seal = `keccak256` of the header RLP without the `validator` field; timeout = 32 zero bytes | 32 B |
 
 ## Leaf rule (stateful key)
 

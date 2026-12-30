@@ -1,6 +1,6 @@
 # Network specifications
 
-The network owner runs these four networks. The assignee implements the same signatures in xOne (see [`../XONE.md`](../XONE.md)) and syncs her node to them.
+The network owner runs these four networks. The assignee implements the same signatures in xOne (see [`../XONE.md`](../XONE.md)) and syncs their node to them.
 
 Every network uses **only hash-based post-quantum signatures**. Each consensus signature is a hybrid: ECDSA (65 B) followed by the hash-based signature. Both parts must verify.
 
@@ -20,7 +20,7 @@ Every network uses **only hash-based post-quantum signatures**. Each consensus s
 | Forks | every fork up to Prague, from genesis or before block 900 |
 | Fee rule | XDC (fees to the masternode owner) |
 | Nodes to publish | 4 masternodes, 1 full-history follower (keeps every block from 0, serves the RPC) |
-| p2p | bootnodes on an IP she can reach, port open (TCP and UDP) |
+| p2p | bootnodes reached through [`p2p-tunnel.py`](p2p-tunnel.py) |
 | RPC | read-only HTTP with `eth`, `net`, `web3`, `XDPoS` |
 | Faucet | one funded account per network, owner holds the key |
 
@@ -59,7 +59,7 @@ Every network uses **only hash-based post-quantum signatures**. Each consensus s
 | Signature | 7,856 B |
 | Seal (`validator` field) | 65 + 7,856 = **7,921 B** |
 | Used for | seals, votes, timeouts (no ML-DSA anywhere) |
-| Transactions | type `0x50` post-quantum account transactions signed with SLH-DSA-SHA2-128s, from block 1,802 |
+| Transactions | ECDSA accounts (value transfers). Type `0x50` is not active on this network |
 
 ## Network 20254: leanSPHINCS
 

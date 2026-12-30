@@ -8,11 +8,11 @@ These steps use only the public repository https://github.com/xOneSH/xone-rs. Th
 
 ## 0. Get this repository
 
-You need read access to this private repository (ask the owner). Clone it **next to** xone-rs, because the commands below use `../xone-hash-sig-follower/`:
+Clone this repository **next to** xone-rs, because the commands below use `../xone-hash-sig-follower/`:
 
 ```sh
 mkdir -p ~/xhs && cd ~/xhs
-git clone https://github.com/Ike-weber/xone-hash-sig-follower
+git clone https://github.com/XDCIndia/xone-hash-sig-follower
 # later: git -C xone-hash-sig-follower pull   (to get new network files)
 ```
 
@@ -20,7 +20,7 @@ git clone https://github.com/Ike-weber/xone-hash-sig-follower
 
 - Linux x86_64 or aarch64 (Ubuntu or Debian is documented). On Windows, use WSL2 and keep the source and the datadirs on the Linux filesystem (`docs/ops/wsl2.md`). On macOS, read `docs/ops/macos-arm64.md`.
 - At least 4 cores, 16 GB RAM, and 100 GB free disk. The release build output is about 1 GB (5 minutes on a 10-core machine); the datadirs of the four networks need the rest. The SLH-DSA network grows by more than 1 GB a day.
-- The p2p port (default 30303, TCP and UDP) must be able to reach the bootnodes in `networks/<id>/bootnodes.txt`.
+- The bootnodes in `networks/<id>/bootnodes.txt` are reached through `networks/p2p-tunnel.py` (Python 3.8 or later, outgoing TCP port 10000). You need no open port.
 - Tools used in the commands: `git`, `curl`, `jq` (for example `sudo apt-get install -y git curl jq`).
 
 ## 2. Build xOne
@@ -75,7 +75,7 @@ The parameters below are those of the xOneSH reference networks (5052, 5054, 505
 |---|---|---|---|
 | leanXMSS-144 | 20252 | leanVM / leanSig (see `labs/pq/leanvm/`) | context `leanXMSS:n18:h32:w4v72T147` |
 | leanXMSS-160 | 20260 | leanVM, 160-bit parameter set | context `leanXMSS:h32w4T160` |
-| SLH-DSA-SHA2-128s | 20258 | `fips205 0.5.0` (pure Rust) | FIPS 205. Seals, votes and timeouts = ECDSA (65 B) + SLH-DSA (7,856 B); exact layout and key location in `networks/20258/scheme.md`. Also type `0x50` account transactions. |
+| SLH-DSA-SHA2-128s | 20258 | `fips205 0.5.0` (pure Rust) | FIPS 205. Seals, votes and timeouts = ECDSA (65 B) + SLH-DSA (7,856 B); exact layout and key location in `networks/20258/scheme.md`. |
 | leanSPHINCS | 20254 | crate `lean_sphincs` of leanVM (stateless) | Seals, votes and timeouts (ECDSA + leanSPHINCS), and EIP-8141 proof frames, verifier `0x81a3` |
 
 The specification of each network (sizes, layout, activation round) is in [`networks/SPEC.md`](networks/SPEC.md). **The source of truth is `networks/<id>/scheme.md`.** It gives, for each network: the byte layout of the seal, the vote and the timeout; the exact message (digest) that is signed; the activation blocks; and where the public keys are. If it differs from `docs/pq/hybrid.md` in xone-rs, follow `scheme.md`.
@@ -90,7 +90,7 @@ The specification of each network (sizes, layout, activation round) is in [`netw
 
 ## 4. Sync to our networks
 
-For each network id (20252, 20254, 20258, 20260), use a separate datadir and separate ports:
+For each network id (20252, 20254, 20258, 20260), use a separate datadir and separate ports. Keep `python3 networks/p2p-tunnel.py` running while your nodes run:
 
 ```sh
 ID=20260
@@ -100,7 +100,7 @@ ID=20260
   --bootnodes "$(grep ^enode ../xone-hash-sig-follower/networks/$ID/bootnodes.txt | paste -sd, -)" \
   --datadir ./data-$ID \
   --syncmode full \
-  --port 3$((ID % 1000))0 \
+  --nat none --port 3$((ID % 1000))0 --authrpc.port $((9000 + ID % 1000)) \
   --http --http.port $((8000 + ID % 1000)) \
   --verbosity 3
 ```
@@ -153,8 +153,7 @@ Send each transaction **through your own node** (`eth_sendRawTransaction` on you
 
 | Network | Transaction |
 |---|---|
-| 20252, 20260 | A value transfer (ECDSA account). The hash-based part is the seal and the votes of the block. |
-| 20258 | A type `0x50` (post-quantum account) transaction signed with SLH-DSA-128s. |
+| 20252, 20258, 20260 | A value transfer (ECDSA account). The hash-based part is the seal and the votes of the block. |
 | 20254 | A type `0x06` frame transaction with a leanSPHINCS proof frame. |
 
 For each transaction, record:
