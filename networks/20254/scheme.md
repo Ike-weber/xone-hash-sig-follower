@@ -31,7 +31,7 @@
 
 Same as the other networks (see [`../20252/scheme.md`](../20252/scheme.md)):
 
-`msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 || kind code (1 B)`, kinds vote = 1, timeout = 2, seal = 3. The ECDSA half signs the first 32 bytes, the hash-based half all 36.
+`msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 || kind code (1 B)`, kinds vote = 1, timeout = 2, seal = 3. The epoch and gap rules are the same too. The ECDSA half signs the first 32 bytes, the hash-based half all 36.
 
 leanSPHINCS signs these 36 bytes directly. It has no context string: the kind code in the message separates seals, votes and timeouts.
 
@@ -46,7 +46,7 @@ Each row holds the masternode address, its leanSPHINCS public key and a proof of
 | 3 | `0x4e9815982bfb2b6a4c03dd975485373c51d5843c` | `0x4e0300ed27e9443c13b76afb0a4dfb267fc138c3dd496e8e13137e959aff1e78bd5556d7` |
 | 4 | `0xfb44b681e374a20088bb2780d809c8a60a73a90b` | `0x253da0fff7193fe8a0124ccffabd4d2fc8adaba8f81a6ec25bfce636f500b56bfb1321a2` |
 
-**The keys change.** The library allows 340,000 signatures for each key, and a masternode makes about 1.25 a round. So the genesis holds eight key sets (`nextKeysets`), and a new one takes over every 240 epochs (about 5 days, about 270,000 signatures). Verify a seal, vote or timeout with the key set of its epoch.
+**The keys change.** The library allows 340,000 signatures for each key, and a masternode makes about 1.25 a round. So the genesis holds eight key sets (`nextKeysets`), and a new one takes over every 240 epochs (about 5 days, about 270,000 signatures). Verify a seal, vote or timeout with the key set of its epoch. `keysetVersion` and `keysetHash` in the signed message are those of that key set.
 
 | Key set | From | `originRound` |
 |---|---|---|
