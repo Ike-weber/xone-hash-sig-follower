@@ -73,4 +73,4 @@ Other fields of the profile row: `timeoutForm` = `roundOnly`, `switchCommittee` 
 
 ## Reach
 
-The RPC and the p2p port are public. To join, follow [`../JOIN.md`](../JOIN.md).
+The RPC and the p2p port are public. What you need to join: [`../JOIN.md`](../JOIN.md).

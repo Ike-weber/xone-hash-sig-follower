@@ -54,4 +54,4 @@ Accounts are ECDSA on this run. Type `0x50` SLH-DSA account transactions (SPEC.m
 
 ## Reach
 
-The RPC and the p2p port are public. To join, follow [`../JOIN.md`](../JOIN.md).
+The RPC and the p2p port are public. What you need to join: [`../JOIN.md`](../JOIN.md).
