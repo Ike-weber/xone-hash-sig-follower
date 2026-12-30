@@ -217,10 +217,6 @@ flowchart TD
 
 The network owner runs four hash-based signature networks and publishes their genesis files, bootnodes and RPCs here. She builds xOne from the public repository, adds the four hash-based verifiers, joins our networks and syncs them to the tip with hashes and state roots equal to ours, and sends one verified transaction on each. As an option, she also signs as a masternode with her own hash-based key.
 
-Expected recommendation (her numbers must confirm it):
-- **Consensus: leanXMSS-160.** 160-bit security, blocks about 2.8 times smaller than SLH-DSA, aggregation, and the Ethereum direction.
-- **Accounts: a stateless scheme**, leanSPHINCS or SLH-DSA.
-
 Open points:
 - The bootnodes must be reachable from her machine.
 - The network owner confirms that every network has no ML-DSA activation (seals, votes, timeouts, accounts).
