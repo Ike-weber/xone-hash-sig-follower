@@ -54,6 +54,11 @@ Kind codes: vote = 1, timeout = 2, seal = 3. Code 4 is the proof of possession, 
 | key-set hash (`keysetHash`) | 32 B |
 | payload: vote = `keccak256(rlp([block hash, round, block number]))` of the voted block; seal = `keccak256` of the header RLP without the `validator` field; timeout = 32 zero bytes | 32 B |
 
+**Epoch and gap.** Both come from the round of the message itself (a vote uses the round of the block it votes for):
+
+- `epoch = 1 + floor(round / 900)`
+- `gap = B - (B mod 900) - 450`, where `B` is the number of the first block of that epoch. It is the `gapNumber` of a QC for a block of the same epoch.
+
 ## Leaf rule (stateful key)
 
 `leafRule` = `{"kind": "fixed", "originRound": 18900, "stride": 3}`. Every validator uses the same leaf in a round:

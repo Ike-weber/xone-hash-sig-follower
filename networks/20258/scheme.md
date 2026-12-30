@@ -31,7 +31,7 @@
 
 Same as networks 20252 and 20260 (see [`../20252/scheme.md`](../20252/scheme.md)):
 
-`msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 || kind code (1 B)`, kinds vote = 1, timeout = 2, seal = 3. The ECDSA half signs the first 32 bytes, the hash-based half all 36.
+`msg36 = keccak256(preimage) (32 B) || 0x58 0x44 0x01 || kind code (1 B)`, kinds vote = 1, timeout = 2, seal = 3. The epoch and gap rules are the same too. The ECDSA half signs the first 32 bytes, the hash-based half all 36.
 
 The SLH-DSA half is `slh_verify(pk, msg36, sig, ctx = kind tag)` (FIPS 205 Algorithm 24, pure SLH-DSA with context).
 
